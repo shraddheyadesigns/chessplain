@@ -1,0 +1,36 @@
+<svg width="124" height="84" viewBox="0 0 124 84" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<use xlink:href="#stroke0_138_248" fill="#1B1B1B"/>
+<use xlink:href="#stroke0_138_248" fill="#0F0F0F"/>
+<use xlink:href="#stroke0_138_248" fill="url(#paint0_linear_138_248)" fill-opacity="0.2"/>
+<g filter="url(#filter0_i_138_248)">
+<use xlink:href="#stroke1_138_248" fill="#1B1B1B"/>
+<use xlink:href="#stroke1_138_248" fill="#0F0F0F"/>
+<use xlink:href="#stroke1_138_248" fill="url(#paint1_radial_138_248)" fill-opacity="0.2"/>
+</g>
+<path d="M63 27L109.477 32.5772C111.487 32.8184 113 34.5239 113 36.5487V56.5" stroke-width="3" stroke-linecap="round" stroke="#DFF76F"/>
+<circle cx="113" cy="57" r="3" fill="#DFF76F"/>
+<path d="M113 57L117 67H109L113 57Z" fill="#DFF76F"/>
+<defs>
+<filter id="filter0_i_138_248" x="3.79639" y="-1.19922" width="116.407" height="61.3984" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="-2"/>
+<feGaussianBlur stdDeviation="2"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.55 0"/>
+<feBlend mode="normal" in2="shape" result="effect1_innerShadow_138_248"/>
+</filter>
+<linearGradient id="paint0_linear_138_248" x1="26.5" y1="55.5" x2="99.5" y2="58" gradientUnits="userSpaceOnUse">
+<stop stop-color="white" stop-opacity="0"/>
+<stop offset="0.23931" stop-color="white"/>
+<stop offset="0.735893" stop-color="white" stop-opacity="0"/>
+</linearGradient>
+<radialGradient id="paint1_radial_138_248" cx="0" cy="0" r="1" gradientTransform="matrix(45.551 43.6996 -97.4286 20.431 16.449 11.9181)" gradientUnits="userSpaceOnUse">
+<stop stop-color="white"/>
+<stop offset="1" stop-color="white" stop-opacity="0"/>
+</radialGradient>
+<path id="stroke0_138_248" d="M103.18 70V71C103.18 78.1797 84.8238 84 62.1802 84C39.5365 84 21.1802 78.1797 21.1802 71V70L26.1802 42H98.1802L103.18 70Z"/>
+<path id="stroke1_138_248" d="M58.9101 1.52004C60.8585 0.56153 63.1415 0.561529 65.0899 1.52003L118.528 27.8081C120.762 28.9072 120.762 32.0928 118.528 33.1919L65.0899 59.48C63.1415 60.4385 60.8585 60.4385 58.9101 59.48L5.47208 33.1919C3.23774 32.0928 3.23774 28.9072 5.47208 27.8081L58.9101 1.52004Z"/>
+</defs>
+</svg>

@@ -1,0 +1,12 @@
+<svg width="70" height="64" viewBox="0 0 70 64" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<use xlink:href="#stroke0_116_133" fill="#D9D9D9"/>
+<use xlink:href="#stroke0_116_133" fill="#0F0F0F"/>
+<use xlink:href="#stroke0_116_133" fill="url(#paint0_radial_116_133)" fill-opacity="0.2"/>
+<defs>
+<radialGradient id="paint0_radial_116_133" cx="0" cy="0" r="1" gradientTransform="matrix(28.5792 54.2802 -61.1277 25.3777 6.42354 2.79764)" gradientUnits="userSpaceOnUse">
+<stop stop-color="white"/>
+<stop offset="1" stop-color="white" stop-opacity="0"/>
+</radialGradient>
+<path id="stroke0_116_133" d="M0.233929 19.6425C-1.05012 15.9029 3.22585 12.7214 6.43873 15.0258L16.365 22.1454C18.5225 23.6928 21.5602 22.7865 22.517 20.3099L28.6922 4.32701C30.9213 -1.4423 39.0842 -1.4423 41.3132 4.32701L47.4884 20.3099C48.4453 22.7865 51.483 23.6928 53.6405 22.1454L63.5668 15.0258C66.7796 12.7214 71.0556 15.9029 69.7716 19.6425L56.1902 59.1953C55.2518 61.9282 52.6812 63.7634 49.7917 63.7634H20.2138C17.3243 63.7634 14.7537 61.9282 13.8153 59.1953L0.233929 19.6425Z"/>
+</defs>
+</svg>

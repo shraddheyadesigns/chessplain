@@ -1,0 +1,12 @@
+# local / OS clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+# Netlify CLI state and local env (API keys live in Netlify's settings, never in the repo)
+.netlify/
+.env
+.env.*
+node_modules/
+
+# private working notes (kept locally, not published)
+HANDOFF.md

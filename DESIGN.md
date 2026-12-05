@@ -48,8 +48,8 @@ Grain-textured SVGs with faces. Eyes always open and look around. Moods: scared,
 sad, sleepy after ~20 plies. Strong/Max bots play on a clean board with no moods.
 
 - **Scared** (attacked, in check, forked): the piece first jumps in place, stretched thin on the way up and
-  squished fat when it lands, with a red "!" over its head for that jump only and a soft hiss. Then it keeps
-  shaking in its boots: a quick, uneven jitter plus a sweat drop.
+  squished fat when it lands, jittering hard the whole time, with a red "!" over its head and a soft hiss
+  (~0.65 s). Then it settles into a relaxed sway plus a sweat drop for as long as it stays scared.
 - The bishop has a side notch so it can't be mistaken for a pawn.
 
 ## Move labels

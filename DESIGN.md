@@ -47,8 +47,9 @@ Font: **Nunito** (400–900), 16px / 1.55. Headlines are heavy (800–900).
 Grain-textured SVGs with faces. Eyes always open and look around. Moods: scared, happy (∩ eyes),
 sad, sleepy after ~20 plies. Strong/Max bots play on a clean board with no moods.
 
-- **Scared** (attacked, in check, forked): the piece first jumps in place with a squash and stretch, and a red "!"
-  pops over its head for that jump only, with a soft hiss. Then it keeps shaking in its boots (wiggle + sweat drop).
+- **Scared** (attacked, in check, forked): the piece first jumps in place, stretched thin on the way up and
+  squished fat when it lands, with a red "!" over its head for that jump only and a soft hiss. Then it keeps
+  shaking in its boots: a quick, uneven jitter plus a sweat drop.
 - The bishop has a side notch so it can't be mistaken for a pawn.
 
 ## Move labels

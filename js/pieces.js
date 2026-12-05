@@ -129,7 +129,7 @@ export function setEyes(svg, state = 'calm', look = null) {
   if (state === 'nervous' && prev !== 'nervous') {
     // newly scared: jump in place with a "!" first, then the usual shaking takes over
     svg.classList.remove('scare'); void svg.getBoundingClientRect(); svg.classList.add('scare');
-    clearTimeout(svg._scareT); svg._scareT = setTimeout(() => svg.classList.remove('scare'), 950);
+    clearTimeout(svg._scareT); svg._scareT = setTimeout(() => svg.classList.remove('scare'), 1100);
     if (onScared) onScared(svg);
   }
   if (state !== 'nervous' && svg.classList.contains('scare')) { clearTimeout(svg._scareT); svg.classList.remove('scare'); }

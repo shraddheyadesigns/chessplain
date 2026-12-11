@@ -50,6 +50,7 @@ export function newGame({ mode = 'bot', level = 2, time = 300, color = 'w', fen 
   G = { mode, level: LEVELS[level], time, you: mode === 'bot' ? you : null, pos: base, startFen: fen, moves: pre.slice(), recs: [], over: false, result: null, fromReview,
     clock: { w: time, b: time }, last: null, coachOn: !!coachOn, ticking: false, started: false, cfg: { mode, level, time, color, fen, coach: !!coachOn } };
   G.fx = G.coachOn || G.mode !== 'bot' || G.level.fx;
+  board.fearHover = G.mode === 'bot' && G.level.name === 'Beginner';   // hover a scared piece to see what scares it
   if (mode !== 'bot') G.shapes = pickShapes();   // two players: a new pair of shapes every game
   window.__gameStarted = true;
   if (board.flipped !== (G.mode === 'bot' && !G.you)) board.flip();

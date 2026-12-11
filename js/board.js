@@ -6,6 +6,16 @@ import { badge, mateMap, cosmicSquare } from './core.js';
 const SLEEP_PLIES = 20;
 import { play } from './sound.js';
 import { sqName, parseSq } from './pos.js';
+import { rookTrain, bishopGrapple, lightning, strain, reduceMotion } from './fx.js';
+
+// the squares strictly between a and b on a rank, file or diagonal ([] if they don't share a line)
+function lineBetween(a, b) {
+  const df = (b & 7) - (a & 7), dr = (b >> 3) - (a >> 3);
+  if (!(df === 0 || dr === 0 || Math.abs(df) === Math.abs(dr))) return [];
+  const st = Math.sign(df) + Math.sign(dr) * 8, out = [];
+  for (let q = a + st; q !== b; q += st) out.push(q);
+  return out;
+}
 
 // a little silver chain between a guard and the piece it protects
 function chainSvg(x1, y1, x2, y2) {
@@ -21,10 +31,11 @@ export class BoardView {
     this.el = el; this.flipped = false; this.onMove = onMove; this.canMove = canMove; this.interactive = interactive;
     this.pieces = new Map();   // square -> svg element
     el.classList.add('board'); if (mini) el.classList.add('mini'); el._bv = this;
-    el.innerHTML = `<div class="sqs"></div><div class="marks"></div><svg class="arrows" viewBox="0 0 800 800" aria-hidden="true"></svg><div class="pcs"></div><div class="tags" aria-hidden="true"></div><div class="cds" aria-hidden="true"></div>`;
-    this.sqs = el.querySelector('.sqs'); this.marks = el.querySelector('.marks'); this.arrows = el.querySelector('.arrows'); this.pcs = el.querySelector('.pcs'); this.tagsEl = el.querySelector('.tags'); this.cdsEl = el.querySelector('.cds'); this._label = null; this._marks = [];
+    el.innerHTML = `<div class="sqs"></div><div class="marks"></div><svg class="arrows" viewBox="0 0 800 800" aria-hidden="true"></svg><div class="pcs"></div><div class="fx" aria-hidden="true"></div><div class="tags" aria-hidden="true"></div><div class="cds" aria-hidden="true"></div>`;
+    this.sqs = el.querySelector('.sqs'); this.marks = el.querySelector('.marks'); this.arrows = el.querySelector('.arrows'); this.pcs = el.querySelector('.pcs'); this.tagsEl = el.querySelector('.tags'); this.fxEl = el.querySelector('.fx'); this._fx = []; this.cdsEl = el.querySelector('.cds'); this._label = null; this._marks = [];
     this.coords = coords; this.drawSquares();
     if (interactive) { this.bindDraw(); this.bindInput(); }
+    this.bindFear();
   }
   // `flipped` is the board's orientation; `vf` is what's on screen. They differ only for the moment a flip is under way,
   // so anything redrawn mid-flip stays on the old side until the pieces are hidden.
@@ -53,7 +64,7 @@ export class BoardView {
   // history: the moves from the game start to pos (optional). With it, long-idle pieces doze off.
   setPosition(pos, last = null, { sound = false, animate = true, history = null } = {}) {
     const fen = pos && pos.fen ? pos.fen() : null;
-    if (fen !== this._fen) { this._fen = fen; this.clearDrawn(false); }
+    if (fen !== this._fen) { this._fen = fen; this.clearDrawn(false); this.stopFx(); this._fear = new Map(); this._fearKey = '-'; this.showFear(null); }
     this.pos = pos;
     this.idle = null;
     if (this._hl) { this._hl.esc = []; this._hl.blk = []; this._hl.kingm = []; this._hl.escc = []; this._hl.kingc = []; }
@@ -66,7 +77,7 @@ export class BoardView {
       });
       this.idle = sq => history.length - 1 - (arrived.has(sq) ? arrived.get(sq) : -1);
     }
-    let captured = false;
+    let captured = false, cap = null;
     const hl = last; if (!animate) last = null;
     const want = new Map(pos.pieces());
     const next = new Map();
@@ -84,7 +95,13 @@ export class BoardView {
       const el = this.pieces.get(last.from);
       const code = want.get(last.to);
       if (code && el.dataset.code === code) {
-        const victim = this.pieces.get(last.to); if (victim && victim !== el) { this.pop(victim); captured = true; }
+        const victim = this.pieces.get(last.to);
+        if (victim && victim !== el) {
+          captured = true;
+          // bishops grapple onto their capture, rooks run it over with a train; everything else just takes it
+          const t = code.toLowerCase();
+          if ((t === 'b' || t === 'r') && this.fxOK()) cap = { t, el, victim }; else this.pop(victim);
+        }
         this.pieces.delete(last.from); this.pieces.delete(last.to);
         this.place(el, last.to); next.set(last.to, el);
       }
@@ -99,13 +116,30 @@ export class BoardView {
     this.pieces = next;
     for (const [s, el] of next) this.place(el, s);
     this.highlight(hl ? [hl.from, hl.to] : []);
+    let after = 0;
+    if (cap) { const f = (cap.t === 'b' ? bishopGrapple : rookTrain)(this, cap.el, cap.victim, last.from, last.to); this._fx.push(f); after = f.ms; }
+    // check: a lightning strike from each checking piece to the king, once the move has landed
+    if (last && pos.isCheck() && this.fxOK()) { const k = pos.king(pos.turn); for (const c of pos.checkers()) this._fx.push(lightning(this, c, k, after ? after - 120 : 200)); }
+    this._fxMs = after;
     if (sound && last) play(pos.isCheck() ? 'check' : captured ? 'capture' : 'move');
+  }
+  fxOK() { return !reduceMotion() && !this.el.classList.contains('mini') && this.el.offsetParent !== null; }
+  // a new position or a flip: snap any running effect to its end
+  stopFx() { for (const f of this._fx || []) f.stop(); this._fx = []; }
+  setPieceEyes(el, state, look) { setEyes(el, state, look); }
+  // a piece the train ran over: flattened, then gone
+  squash(el) {
+    setEyes(el, 'dead'); el.style.zIndex = 4;
+    const b = el.querySelector('.pcb');
+    if (b) b.animate([{ transform: 'none' }, { transform: 'scale(1.45,.12)', offset: .35 }, { transform: 'scale(1.7,.04)', opacity: 0 }], { duration: 380, easing: 'ease-out', fill: 'forwards' });
+    setTimeout(() => el.remove(), 400);
   }
   // a captured piece: XX eyes, a little hop, then gone
   pop(el) { setEyes(el, 'dead'); el.classList.add('gone'); el.style.zIndex = 4; setTimeout(() => el.remove(), 520); }
   // flip: a soft ripple from left to right. The pieces sink and fade, swap ends while hidden, then rise back.
   // `flipped` changes at once (callers rely on it); the squares, coordinates and pieces swap together in the middle.
   flip() {
+    this.stopFx();
     const was = this.vf; this.flipped = !this.flipped;
     const wave = () => { for (const [s, el] of this.pieces) el.style.setProperty('--fd', (this.xy(s)[0] * 0.012).toFixed(3) + 's'); };
     const swap = () => { this._vfz = undefined; this.syncBar(); this.drawSquares(); for (const [s, el] of this.pieces) this.place(el, s); this.redrawMarks(); this.onSwap && this.onSwap(); };
@@ -243,12 +277,73 @@ export class BoardView {
     this._marks = [];
     for (const [k, e] of Object.entries(map)) if (e && e.mark) { try { this._marks.push({ sq: parseSq(k), kind: e.mark }); } catch {} }
     this.drawTags();
+    // who is scared of whom (Beginner hover), and which pieces are pinned (they try to break free now and then)
+    const fear = new Map(), pins = [];
+    for (const [k, e] of Object.entries(map)) {
+      if (!e) continue; let s; try { s = parseSq(k); } catch { continue; }
+      if (e.state === 'nervous' && typeof e.look_at === 'string') try { fear.set(s, parseSq(e.look_at)); } catch {}
+      if (e.mark === 'pin') pins.push(s);
+    }
+    this._fear = fear; this._fearKey = '-'; this.showFear(null);   // '-' forces a clear
+    this.setPins(pins);
     for (const [s, el] of this.pieces) {
       const e = map[sqName(s)];
       if (!e) { setEyes(el, this.idle && this.idle(s) >= SLEEP_PLIES ? 'sleepy' : 'calm'); continue; }
       const look = t => { if (t == null) return null; const [x1, y1] = this.center(s), [x2, y2] = this.center(parseSq(t)); return [(x2 - x1) / 100, (y2 - y1) / 100]; };
       setEyes(el, e.state, Array.isArray(e.look_at) ? e.look_at.map(look) : look(e.look_at));
     }
+  }
+  // the enemy bishop, rook or queen holding the piece on s in a pin (null if it isn't pinned)
+  pinnerOf(s) {
+    const p = this.pos; if (!p || !p.at(s)) return null;
+    const col = p.colorAt(s), ray = p.pinRay(col, s); if (!ray) return null;
+    const q = ray.find(q => { const x = p.at(q); return x && p.colorAt(q) !== col && 'brq'.includes(x.toLowerCase()); });
+    return q === undefined ? null : q;
+  }
+  // pinned pieces strain once when the pin forms, then now and then (about every ten seconds)
+  setPins(list) {
+    const old = new Set(this._pins || []); this._pins = list;
+    clearTimeout(this._pinT0); clearInterval(this._pinTick);
+    const fresh = list.filter(s => !old.has(s));
+    if (fresh.length) this._pinT0 = setTimeout(() => fresh.forEach(s => this.strainAt(s)), 650 + (this._fxMs || 0));
+    if (list.length) this._pinTick = setInterval(() => {
+      if (document.hidden || !this.el.offsetParent) return;
+      for (const s of this._pins) if (Math.random() < .25) this.strainAt(s);
+    }, 2600);
+  }
+  // pull across the pin line (toward = a direction to prefer, e.g. where you tried to drag it)
+  strainAt(s, toward = null) {
+    if (reduceMotion()) return;
+    const el = this.pieces.get(s), by = this.pinnerOf(s); if (!el || by == null) return;
+    const [x1, y1] = this.center(s), [x2, y2] = this.center(by);
+    const px = -(y2 - y1), py = x2 - x1;
+    const sign = toward ? (Math.sign(px * toward[0] + py * toward[1]) || 1) : (Math.random() < .5 ? -1 : 1);
+    strain(el, px * sign, py * sign, setEyes);
+  }
+  // you tried to move a pinned piece of the side to move: it strains (toward = a square or a drag vector)
+  tryPinned(s, toward = null) {
+    const p = this.pos; if (!p || s == null || !p.at(s) || p.colorAt(s) !== p.turn || this.pinnerOf(s) == null) return;
+    let v = null;
+    if (typeof toward === 'number') { const [a, b] = this.center(s), [c, d] = this.center(toward); v = [c - a, d - b]; }
+    else if (Array.isArray(toward)) v = toward;
+    this.strainAt(s, v);
+  }
+  // Beginner: hovering (or touching) a scared piece faintly lights the line to whatever scares it
+  bindFear() {
+    const show = e => { if (this.fearHover) this.showFear(this.squareAt(e.clientX, e.clientY)); };
+    this.el.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') show(e); });
+    this.el.addEventListener('pointerleave', () => this.showFear(null));
+    this.el.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') show(e); });
+    const off = e => { if (e.pointerType !== 'mouse') this.showFear(null); };
+    this.el.addEventListener('pointerup', off); this.el.addEventListener('pointercancel', off);
+  }
+  showFear(s) {
+    const a = s != null && this.fearHover && this._fear ? this._fear.get(s) : undefined;
+    const key = a === undefined ? '' : s + '>' + a;
+    if (key === (this._fearKey ?? '')) return; this._fearKey = key;
+    const had = this._hl && ((this._hl.fear || []).length || (this._hl.feara || []).length);
+    if (a === undefined) { if (had) { this._hl.fear = []; this._hl.feara = []; this.redrawMarks(); } return; }
+    this._hl = { ...(this._hl || {}), fear: [s, ...lineBetween(s, a)], feara: [a] }; this.redrawMarks();
   }
   squareAt(clientX, clientY) {
     const r = this.el.getBoundingClientRect();
@@ -333,7 +428,7 @@ export class BoardView {
         select(s);
         const el = this.pieces.get(s);
         if (el) { drag = { s, el, id: e.pointerId, moved: false, x: e.clientX, y: e.clientY }; this.el.setPointerCapture(e.pointerId); }
-      } else select(null);
+      } else { const was = this.sel; select(null); if (was != null && was !== s && !(this.pos.at(s) && this.pos.colorAt(s) === this.pos.turn)) this.tryPinned(was, s); else this.tryPinned(s); }
     });
     this.el.addEventListener('pointermove', e => {
       if (!drag || e.pointerId !== drag.id) return;
@@ -349,7 +444,7 @@ export class BoardView {
       if (!d.moved) return;
       const s = this.squareAt(e.clientX, e.clientY);
       if (s != null && (this._targets || []).includes(s)) { select(null); this.onMove && this.onMove(d.s, s); }
-      else this.place(d.el, d.s);
+      else { this.place(d.el, d.s); if (s !== d.s) this.tryPinned(d.s, [e.clientX - d.x, e.clientY - d.y]); }
     };
     this.el.addEventListener('pointerup', end); this.el.addEventListener('pointercancel', end);
   }

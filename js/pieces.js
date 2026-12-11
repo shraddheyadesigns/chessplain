@@ -58,8 +58,8 @@ const eyeSvg = (x, y, side, fill, knight) =>
 export function pieceSvg(code) {
   const t = code.toLowerCase(), white = code !== t, s = SHAPES[t], g = geo[t];
   const all = f => s.d.map((_, i) => `<use href="#pc-${t}${i}" ${f}/>`).join('');
-  const base = `<ellipse cx="50" cy="${(g.ty + g.H - .5).toFixed(1)}" rx="${(g.w * .5).toFixed(1)}" ry="4.2" fill="url(#baseSh)"/>`;
-  const body = base + all(`fill="${white ? 'url(#fillW)' : INK}"`);
+  const base = `<ellipse class="bsh" cx="50" cy="${(g.ty + g.H - .5).toFixed(1)}" rx="${(g.w * .5).toFixed(1)}" ry="4.2" fill="url(#baseSh)"/>`;
+  const body = all(`fill="${white ? 'url(#fillW)' : INK}"`);
   const over = white
     // edge: a soft blurred rim inside the shape plus a speckled grain line, instead of one hard stroke
     ? all('fill="url(#shadeW)"') + all('fill="url(#grainD)" opacity=".62"')
@@ -75,7 +75,7 @@ export function pieceSvg(code) {
   const spark = `<g transform="translate(${Math.min(84, g.tx + g.w * .8).toFixed(1)} ${Math.max(10, g.ty - 1).toFixed(1)})"><path class="spark" d="${STAR}" fill="#F7C531" stroke="#fff" stroke-width="1.1" stroke-linejoin="round"/></g>`;
   // the "!" that pops over a piece's head only while it jumps in fright (see .pc.scare in index.html)
   const yikes = `<g transform="translate(${Math.min(86, g.tx + g.w * .82).toFixed(1)} ${(g.ty - 3).toFixed(1)}) rotate(12)"><g class="yikes"><path d="M0-17V-8" stroke="#fff" stroke-width="8.6" stroke-linecap="round"/><circle cy="-1.4" r="4.5" fill="#fff"/><path d="M0-17V-8" stroke="#E5483C" stroke-width="5.2" stroke-linecap="round"/><circle cy="-1.4" r="2.8" fill="#E5483C"/></g></g>`;
-  return `<svg viewBox="0 0 100 100" class="pc ${white ? 'w' : 'b'} t-${t}" data-state="calm"><g class="pcb">${body}${slash}<g clip-path="url(#clip-${t})">${eyes}</g>${over}${drop}${spark}${yikes}</g></svg>`;
+  return `<svg viewBox="0 0 100 100" class="pc ${white ? 'w' : 'b'} t-${t}" data-state="calm">${base}<g class="pcb">${body}${slash}<g clip-path="url(#clip-${t})">${eyes}</g>${over}${drop}${spark}${yikes}</g></svg>`;
 }
 
 // per state: [left eye, right eye] as [w, h, rotate°, dx, dy] in board units (a square is 100)
@@ -91,6 +91,7 @@ const SHAPE = {
   dead:    [[7.4, 7.4, 0, -1, .6], [7.4, 7.4, 0, 1, .6]],                          // XX
   happy:   [[6.6, 2.6, 14, 0, 0], [6.6, 2.6, -14, 0, 0]],
   sleepy:  [[6.4, 1.9, 4, 0, 1.4], [6.4, 1.9, -4, 0, 1.4]],
+  strain:  [[6.8, 3.4, 18, -.3, .9], [6.8, 3.4, -18, .3, .9]],                // a pinned piece pulling: angry squint, brows down
   sad:     [[6.6, 3.6, -20, -.4, 2], [6.6, 3.6, 20, .4, 2]],                  // the losing side: droopy eyes, sad brows                    // dozing: flat lids
 };
 let onScared = null; export function onPieceScared(f) { onScared = f; }
@@ -117,16 +118,17 @@ function paint(svg, state, look, reach) {
     st.style.opacity = mode === 'star' ? 1 : 0; st.style.transform = mode === 'star' ? `scale(${w / 11.2})` : 'scale(.2)';
     xx.style.opacity = mode === 'xx' ? 1 : 0; xx.style.transform = mode === 'xx' ? `scale(${w / 6})` : 'scale(.2)';
     if (arc) { arc.style.opacity = mode === 'arc' ? 1 : 0; arc.style.transform = mode === 'arc' ? 'scale(1)' : 'scale(.3)'; }
-    brow.style.transform = mirror ? 'scaleX(-1)' : '';
+    brow.style.transform = mirror !== (state === 'strain') ? 'scaleX(-1)' : '';   // flipped brows = angry
   });
 }
 export function setEyes(svg, state = 'calm', look = null) {
   if (!svg) return;
   if (svg.classList.contains('bot')) return setBot(svg, state, look);
   const prev = svg.dataset.state;
+  svg._look = look;
   state = SHAPE[state] ? state : 'calm';
   svg.dataset.state = state;
-  if (state === 'nervous' && prev !== 'nervous') {
+  if (state === 'nervous' && prev !== 'nervous' && prev !== 'strain') {   // back from a strain isn't a new fright
     // newly scared: jump in place with a "!" first, then the usual shaking takes over
     svg.classList.remove('scare'); void svg.getBoundingClientRect(); svg.classList.add('scare');
     clearTimeout(svg._scareT); svg._scareT = setTimeout(() => svg.classList.remove('scare'), 1100);

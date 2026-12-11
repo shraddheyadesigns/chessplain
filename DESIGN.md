@@ -50,7 +50,21 @@ sad, sleepy after ~20 plies. Strong/Max bots play on a clean board with no moods
 - **Scared** (attacked, in check, forked): the piece first jumps in place, stretched thin on the way up and
   squished fat when it lands, with a red "!" over its head and a soft hiss (~0.8 s). No jitter during the
   jump. Then it settles into a relaxed sway plus a sweat drop for as long as it stays scared.
+- The ground shadow stays on the square when a piece hops, so the jump reads as a real lift.
+- **Pinned**: now and then (when the pin forms, at random about every ten seconds, and when you try to move it)
+  the piece strains across the pin line with angry eyes and flipped-down brows, then snaps back with a recoil.
 - The bishop has a side notch so it can't be mistaken for a pawn.
+
+## Capture and check effects (`js/fx.js`)
+
+- **Bishop captures**: fires an arrow on a rope at the piece, then zips along the rope onto the square,
+  yanking the captured piece away.
+- **Rook captures**: the rook squishes into the ground, a red dither train runs only from its square to the
+  target (side view along a rank, top view along a file), flattens the piece, and the rook pops up there.
+- **Check**: a yellow lightning bolt from the checking piece to the king, with yellow dither sparks. No red in it.
+- **Beginner bot only**: hovering (or touching) a scared piece faintly lights, in amber, the line to the piece
+  that scares it.
+- All of these are skipped with reduced motion.
 
 ## Move labels
 

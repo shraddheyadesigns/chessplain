@@ -57,17 +57,17 @@ sad, sleepy after ~20 plies. Strong/Max bots play on a clean board with no moods
 
 ## Capture and check effects (`js/fx.js`)
 
-- **Bishop captures**: fires an arrow on a rope at the piece, then zips along the rope onto the square,
-  yanking the captured piece away with one impact frame.
+- **Bishop captures**: fires an arrow on a rope at the piece (the rope whips in S-bends and thins as it pays out,
+  twangs when the arrow sticks, hums tight during the zip), then zips along it onto the square, yanking the
+  captured piece away with one impact.
 - **Rook captures**: the rook squishes into the ground, a full red dither bullet train (a locomotive at each end,
   four cars; side view along a rank, top view along a file) runs only from its square to the target while the
   board rumbles. Every car that rolls over the captured piece lands an impact (the first flattens it), then the
   rook pops up there.
-- **Impact frame** (anime-style hit): a split-second hit-stop, the whole board as a black-and-white negative with
-  speed lines bursting from the hit, a white pop, then the board jolts along the hit and settles. Negative
-  flashes are capped at about three a second (photosensitivity); faster hits only jolt.
+- **Impact** (a plain, heavy hit; no flashes or speed lines, those didn't fit the style): a split-second
+  hit-stop, the board punches out a hair, jolts along the hit, then rumbles for a moment and settles.
 - **Check**: a yellow lightning bolt in pixel dither (pale core, yellow bolt, dithered glow) from the checking
-  piece to the king, with yellow dither sparks. No red in it.
+  piece to the king, with yellow dither sparks, and an impact on the king as it strikes. No red in it.
 - **Beginner bot only**: hovering (or touching) a scared piece faintly lights, in amber, the line to the piece
   that scares it.
 - All of these are skipped with reduced motion.

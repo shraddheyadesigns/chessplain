@@ -32,47 +32,25 @@ function clock(dur, step, done) {
   };
 }
 
-// ---------------------------------------------------------------- impact frames (anime-style hits)
-// A blink of a black-and-white negative with speed lines bursting from the hit, a white pop, then the board jolts.
-// Negative flashes are kept to at most ~3 a second (safe for people sensitive to flashing); faster hits only jolt.
-const FLASH_GAP = 340;
+// ---------------------------------------------------------------- impact frames (a plain, heavy hit)
+// A split-second hit-stop (the caller holds its clock), the board punches out a hair, jolts along the hit,
+// then rumbles for a moment and settles. No flashes, no lines.
 export function impact(bv, x, y, { power = 1, dx = 0, dy = 1 } = {}) {
   if (reduceMotion()) return;
-  const now = performance.now(), flash = now - (bv._lastFlash || -1e9) >= FLASH_GAP;
-  const el = bv.el;
-  // the jolt: a hard kick along the hit, then smaller shakes that settle (added on top of any rumble)
-  const L = Math.hypot(dx, dy) || 1, kx = dx / L, ky = dy / L, A = 7 * power;
+  const el = bv.el, L = Math.hypot(dx, dy) || 1, kx = dx / L, ky = dy / L, A = 7 * power;
+  // the punch
+  el.animate([{ scale: '1' }, { scale: String(1 + .016 * power), offset: .22 }, { scale: '1' }], { duration: 240, easing: 'ease-out' });
+  // the jolt: a hard kick along the hit, then smaller shakes (added on top of anything else moving the board)
   el.animate([
     { translate: '0 0' }, { translate: `${kx * A}px ${ky * A}px` }, { translate: `${-kx * A * .6 - ky * A * .3}px ${-ky * A * .6 + kx * A * .3}px` },
     { translate: `${kx * A * .35}px ${ky * A * .35}px` }, { translate: `${-kx * A * .15}px ${-ky * A * .15}px` }, { translate: '0 0' },
   ], { duration: 300 * Math.max(.6, power), easing: 'linear', composite: 'add' });
-  // speed lines: tapering spikes from a ring around the hit out past the board's edge
-  const svg = svgLayer(bv); svg.classList.add('fximp');
-  let spikes = '';
-  const N = 28, r0 = 62 + Math.random() * 12;
-  for (let i = 0; i < N; i++) {
-    const a = (i + Math.random() * .7) / N * Math.PI * 2, w = (3 + Math.random() * 6) * (.7 + power * .3) / 100;
-    const ri = r0 + Math.random() * 40, ro = 700 + Math.random() * 300;
-    const p = (r, s) => `${(x + Math.cos(a + s) * r).toFixed(1)},${(y + Math.sin(a + s) * r).toFixed(1)}`;
-    spikes += `<polygon points="${p(ri, -w)} ${p(ri, w)} ${p(ro, 0)}"/>`;
-  }
-  svg.innerHTML = `<g class="spk">${spikes}</g>`;
-  if (flash) {
-    bv._lastFlash = now;
-    el.classList.add('fxneg');                                   // negative frame: the dark lines invert to white on a black board
-    setTimeout(() => {
-      el.classList.remove('fxneg');
-      const pop = document.createElement('div'); pop.className = 'fxpop'; bv.fxEl.insertBefore(pop, svg);   // white pop under the lines
-      pop.animate([{ opacity: .85 }, { opacity: 0 }], { duration: 140, easing: 'ease-out', fill: 'forwards' });
-      svg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-in', fill: 'forwards' });
-      setTimeout(() => { pop.remove(); svg.remove(); }, 170);
-    }, 60);
-  } else {
-    svg.animate([{ opacity: .55 }, { opacity: 0 }], { duration: 150, easing: 'ease-in', fill: 'forwards' });
-    setTimeout(() => svg.remove(), 160);
-  }
+  // the rumble: quick small random shudders that die away
+  const frames = [{ translate: '0 0' }];
+  for (let i = 0; i < 12; i++) { const k = A * .32 * (1 - i / 12); frames.push({ translate: `${((Math.random() * 2 - 1) * k).toFixed(2)}px ${((Math.random() * 2 - 1) * k).toFixed(2)}px` }); }
+  frames.push({ translate: '0 0' });
+  el.animate(frames, { duration: 460 * Math.max(.6, power), delay: 110, easing: 'linear', composite: 'add' });
 }
-function clearImpacts(bv) { bv.el.classList.remove('fxneg'); bv.fxEl.querySelectorAll('.fximp,.fxpop').forEach(n => n.remove()); }
 
 // ---------------------------------------------------------------- the train (red, ordered dither, pixel art)
 // One art pixel = 1/32 of a square, like the checkmate dither. A full bullet train: a locomotive at each end
@@ -215,7 +193,7 @@ export function rookTrain(bv, el, victim, from, to) {
   let done = false;
   function stop() {
     if (done) return; done = true;
-    clearTimeout(t1); clearTimeout(popT); run && run.stop(); rumble && rumble.cancel(); clip.remove(); clearImpacts(bv);
+    clearTimeout(t1); clearTimeout(popT); run && run.stop(); rumble && rumble.cancel(); clip.remove();
     if (victim && victim.isConnected) victim.remove();
     body.getAnimations().forEach(a => a.cancel());
     el.style.visibility = ''; el.style.transition = ''; bv.place(el, to);
@@ -230,16 +208,23 @@ export function bishopGrapple(bv, el, victim, from, to) {
   const [fx, fy] = bv.center(from), [tx, ty] = bv.center(to);
   const L = Math.hypot(tx - fx, ty - fy), ux = (tx - fx) / L, uy = (ty - fy) / L, ang = Math.atan2(uy, ux) * 180 / Math.PI;
   const svg = svgLayer(bv);
-  const ropeU = node('line', { stroke: '#5A3C1E', 'stroke-width': 7, 'stroke-linecap': 'round' });
-  const rope = node('line', { stroke: '#C29462', 'stroke-width': 3.6, 'stroke-linecap': 'round' });
+  const ropeU = node('path', { stroke: '#5A3C1E', fill: 'none', 'stroke-linecap': 'round' });
+  const rope = node('path', { stroke: '#C29462', fill: 'none', 'stroke-linecap': 'round' });
   const arrow = node('g', {});
   arrow.innerHTML = `<line x1="-34" y1="0" x2="-2" y2="0" stroke="#5A3C1E" stroke-width="5" stroke-linecap="round"/>
     <path d="M-36-7L-28 0L-36 7L-30 7L-22 0L-30-7Z" fill="#E5483C" stroke="#8E2A22" stroke-width="1.2" stroke-linejoin="round"/>
     <path d="M14 0L-4-9L0 0L-4 9Z" fill="#D5DAE1" stroke="#4F5763" stroke-width="2.2" stroke-linejoin="round"/>`;
   svg.append(ropeU, rope, arrow);
-  const line = (x1, y1, x2, y2) => { for (const r of [ropeU, rope]) { r.setAttribute('x1', x1); r.setAttribute('y1', y1); r.setAttribute('x2', x2); r.setAttribute('y2', y2); } };
+  // the rope: a curve whose two bends (s1, s2, across the shot) make it whip and wave; w = thickness (thinner = stretched)
+  const px = -uy, py = ux;
+  const line = (x1, y1, x2, y2, s1 = 0, s2 = 0, w = 3.4) => {
+    const dx = x2 - x1, dy = y2 - y1;
+    const d = `M${x1.toFixed(1)} ${y1.toFixed(1)}C${(x1 + dx / 3 + px * s1).toFixed(1)} ${(y1 + dy / 3 + py * s1).toFixed(1)} ${(x1 + dx * 2 / 3 + px * s2).toFixed(1)} ${(y1 + dy * 2 / 3 + py * s2).toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+    ropeU.setAttribute('d', d); rope.setAttribute('d', d);
+    ropeU.setAttribute('stroke-width', (w + 3.4).toFixed(2)); rope.setAttribute('stroke-width', w.toFixed(2));
+  };
   const sx = fx + ux * 24, sy = fy + uy * 24, ex = tx - ux * 20, ey = ty - uy * 20;   // the tip stops at the target's edge
-  const AIM = 130, FLY = 260, HOLD = 110, ZIP = 300, LAND = 320, T = AIM + FLY + HOLD + ZIP + LAND;
+  const AIM = 130, FLY = 280, HOLD = 210, ZIP = 300, LAND = 320, T = AIM + FLY + HOLD + ZIP + LAND;
   el.style.transition = 'none'; at(el, fx, fy);
   const body = pcb(el), vbody = pcb(victim);
   body.animate([{ transform: 'none' }, { transform: 'scale(1.08,.9)', offset: .5 }, { transform: 'none' }], { duration: AIM + 120, easing: 'ease-out' });
@@ -249,15 +234,22 @@ export function bishopGrapple(bv, el, victim, from, to) {
     arrow.style.opacity = 1;
     if (ms < AIM + FLY) {
       const t = easeOut((ms - AIM) / FLY), x = lerp(sx, ex, t), y = lerp(sy, ey, t);
-      arrow.setAttribute('transform', `translate(${x} ${y}) rotate(${ang})`); line(sx, sy, x - ux * 34, y - uy * 34); return;
+      arrow.setAttribute('transform', `translate(${x} ${y}) rotate(${ang})`);
+      // paying out: slack, whipping S-bends that shrink as it straightens, thinning as it stretches
+      const r = (ms - AIM) / FLY, sl = (1 - r) ** .7;
+      line(sx, sy, x - ux * 34, y - uy * 34, 78 * sl * Math.sin(r * 9 + .4), -58 * sl * Math.sin(r * 9 + 2.2), 4.6 - 1.7 * r); return;
     }
     arrow.setAttribute('transform', `translate(${ex} ${ey}) rotate(${ang})`);
     if (!stuck) { stuck = true; if (vbody) vbody.animate([{ transform: 'none' }, { transform: `translate(${ux * 5}px,${uy * 5}px) rotate(${ux >= 0 ? 7 : -7}deg)` }, { transform: 'translate(-2px,0) rotate(-3deg)' }, { transform: 'none' }], { duration: 260 }); bv.setPieceEyes(victim, 'shocked', [-ux, -uy]); }
-    if (ms < AIM + FLY + HOLD) { line(sx, sy, ex - ux * 34, ey - uy * 34); return; }
+    if (ms < AIM + FLY + HOLD) {   // the twang: snaps taut and vibrates out
+      const s = (ms - AIM - FLY) / 1000, v = 34 * Math.exp(-s * 14) * Math.sin(s * 80);
+      line(sx, sy, ex - ux * 34, ey - uy * 34, v, -v * .6, 3.1); return;
+    }
     if (ms < AIM + FLY + HOLD + ZIP) {
       if (!zipping) { zipping = true; body.animate([{ transform: 'none' }, { transform: `rotate(${ang}deg) scale(1.22,.84) rotate(${-ang}deg)`, offset: .4 }, { transform: `rotate(${ang}deg) scale(1.15,.88) rotate(${-ang}deg)` }], { duration: ZIP, fill: 'forwards' }); }
       const t = easeIn((ms - AIM - FLY - HOLD) / ZIP), x = lerp(fx, tx, t), y = lerp(fy, ty, t);
-      at(el, x, y); line(x + ux * 24, y + uy * 24, ex - ux * 34, ey - uy * 34); return;
+      const hum = 4 * Math.sin(ms * .09);   // pulled tight: a thin humming line
+      at(el, x, y); line(x + ux * 24, y + uy * 24, ex - ux * 34, ey - uy * 34, hum, -hum, lerp(3, 1.9, t)); return;
     }
     if (!yanked) {
       yanked = true; at(el, tx, ty); svg.remove();
@@ -269,7 +261,7 @@ export function bishopGrapple(bv, el, victim, from, to) {
   }, stop);
   let done = false;
   function stop() {
-    if (done) return; done = true; c.stop(); svg.remove(); clearImpacts(bv);
+    if (done) return; done = true; c.stop(); svg.remove();
     if (!yanked && victim && victim.isConnected) victim.remove();
     body.getAnimations().forEach(a => a.cancel());
     el.style.transition = ''; bv.place(el, to);
@@ -318,8 +310,9 @@ export function lightning(bv, from, king, delay = 0) {
   scatter(x2, y2, 32, 70, 30); scatter(x1, y1, 26, 48, 10);
   // strike, flicker, hold, fade (stepped, so it stays crisp)
   cv.animate([{ opacity: 0 }, { opacity: 1, offset: .06 }, { opacity: .2, offset: .12 }, { opacity: 1, offset: .18 }, { opacity: .45, offset: .3 }, { opacity: 1, offset: .36 }, { opacity: 1, offset: .7 }, { opacity: 0 }], { duration: 1500, delay, fill: 'both' });
+  const hit = setTimeout(() => impact(bv, x2, y2, { power: .75, dx: ux, dy: uy }), delay + 20);   // the strike lands
   const t = setTimeout(() => { cv.remove(); svg.remove(); }, delay + 1600);
-  return { stop: () => { clearTimeout(t); cv.remove(); svg.remove(); }, ms: delay + 1600 };
+  return { stop: () => { clearTimeout(t); clearTimeout(hit); cv.remove(); svg.remove(); }, ms: delay + 1600 };
 }
 
 // ---------------------------------------------------------------- a pinned piece tries to break free

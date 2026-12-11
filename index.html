@@ -459,6 +459,7 @@ html[data-theme=dark] .demo .dpuffs i{background:linear-gradient(#2B323B 20%,#1F
 .pacts{display:flex;align-items:center;gap:2px;flex-wrap:wrap;justify-content:flex-end}
 .pacts>span{margin-right:auto}
 .pacts .tbtn{padding:6px 10px;font-size:14px}
+#v-play.presetup .pacts{display:none!important}   /* nothing to take back or resign before the first move */
 .gpanel .moves{flex:1 1 auto;min-height:90px;max-height:none}
 .gpanel .ctrls{margin:0;justify-content:flex-start;gap:8px}
 .gpanel .ctrls .btn{min-width:0;padding:8px 18px;min-height:44px}
@@ -1027,6 +1028,12 @@ html[data-theme=dark] .result.rcard > .moves{background:var(--soft)}
  #v-play #setup .wheel::after{bottom:24px}
  #v-play #setup .wlab{font-size:11.5px}
  #v-play #setup .go{order:3;align-self:stretch;width:auto;margin:2px 0 0;justify-content:space-between}
+ /* before the first move the floating bar holds Coach mode + Play; Take back / Flip / Resign / New come once you've started */
+ #v-play #setup .go{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:50;margin:0!important;gap:8px;background:var(--white);border-radius:24px;padding:8px;box-shadow:0 10px 30px rgba(40,30,10,.22),0 1px 0 rgba(255,255,255,.4) inset}
+ #v-play #setup .go .coachsw{flex:1.35;justify-content:center;gap:6px;min-height:52px;border-radius:18px;white-space:nowrap;padding:6px 10px 6px 8px;font-size:14.5px}
+ #v-play #setup .go .coachsw i{flex:none}
+ #v-play #setup .go .btn.big{flex:1;min-height:52px;border-radius:18px;justify-content:center}
+ #v-play #setup .go .btn.big kbd{display:none}
  #v-review .ggraph{height:30px;margin:0 10px 6px;border-radius:8px}
  #v-review.atstart:not(.sumopen) .ggraph{height:46px}
  #rMoves .qd{display:none}

@@ -2,6 +2,16 @@
 
 Newest first. Dates are when the change was pushed to `main`.
 
+## 2026-12-12: Play screen bottom bar
+
+**Changed**
+- Before the first move, the floating bottom bar on phones holds **Coach mode** and **Play** (it used to show
+  Take back / Flip / Resign / New, which do nothing before a game starts, and covered the Play button).
+- Take back, Flip, Resign and New appear once the game starts (press Play or just make a move). On desktop the
+  same row is hidden before the first move too.
+- **Coach mode is on by default.** The setting is saved under a new key (`coachOn`), so everyone starts with it on
+  once; turning it off is remembered as before.
+
 ## 2026-12-11: explanations you can check against the board
 
 Based on research into what players find missing in move reviews (see `EXPLAIN.md` for the full spec).

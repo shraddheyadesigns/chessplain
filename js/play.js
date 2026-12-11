@@ -40,7 +40,7 @@ export function continueGame({ fen = null, pre = [], color = 'w' }) {
   const ti = store.get('time', 1), time = (TIMES[ti] || TIMES[1]).s;
   newGame({ mode: 'bot', level: store.get('level', 2), time, color, fen, pre, go: true, fromReview: true });
 }
-export function newGame({ mode = 'bot', level = 2, time = 300, color = 'w', fen = null, coach: coachOn = store.get('coach', false), pre = [], go = false, fromReview = false } = {}) {
+export function newGame({ mode = 'bot', level = 2, time = 300, color = 'w', fen = null, coach: coachOn = store.get('coachOn', true), pre = [], go = false, fromReview = false } = {}) {
   closeDemo(false); endPeek(false);
   if (G) G.dead = true;
   { const mv = $('#pMoves'), res = $('#pResult'); if (mv && res && mv.parentElement === res) res.after(mv); if (res) res.classList.remove('rcard', 'rwin', 'rcalm'); }
@@ -94,7 +94,7 @@ function renderSetup() {
     <div class="go">${c.mode === 'bot' ? `<button class="coachsw" type="button" aria-pressed="${!!c.coach}"><span class="cs-cap">${capSvg()}</span><span>Coach mode</span><i></i></button>` : ''}<button class="btn big" id="sStart" type="button">Play <kbd>↵</kbd></button></div>`;
   const change = patch => {
     const n = { ...c, ...patch };
-    store.set('time', TIMES.findIndex(t => t.s === n.time)); store.set('level', n.level); store.set('color', n.color); store.set('coach', !!n.coach);
+    store.set('time', TIMES.findIndex(t => t.s === n.time)); store.set('level', n.level); store.set('color', n.color); store.set('coachOn', !!n.coach);
     window.dispatchEvent(new CustomEvent('chessplain:settings'));
     newGame(n);
   };

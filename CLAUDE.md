@@ -5,6 +5,8 @@ Play a Stockfish bot, review any PGN move by move, see *why* a move works acted 
 and scan a photo of a real board.
 
 Visual and voice rules live in [DESIGN.md](DESIGN.md). Read it before touching UI or copy.
+How moves are explained (the six layers, captures, brilliants, blunders, Simple vs Detailed, guardrails) lives in
+[EXPLAIN.md](EXPLAIN.md). Read it before touching explanations or AI prompts. Log every change in [CHANGELOG.md](CHANGELOG.md).
 
 ## Stack
 
@@ -40,7 +42,9 @@ AI features stay off locally (no `/api/ai`); everything else works.
 | `js/why.js` | Explain why: cloud bubble (`cloudPath`), bot demo on the board, prompts |
 | `js/board.js` | board renderer: arrows, marks, pins/forks, mate/stalemate visuals, flip, user arrows |
 | `js/pieces.js` | grain-textured piece SVGs with faces and moods |
-| `js/facts.js` | engine-only explanations used when no AI is available |
+| `js/facts.js` | engine facts for the Why bot (its AI input and the no-AI fallback bullets) |
+| `js/teach.js` | the teaching layer: capture ledger, severity, certainty, difficulty, the lesson, Simple / Detailed |
+| `js/fx.js` | board effects: train, grappling arrow, lightning, impacts, pin strain |
 | `js/scan.js` | photo → board (AI vision) + two-step manual fix-up |
 | `js/uci.js` | Stockfish worker wrapper |
 | `js/sound.js` | synthesized sounds + `sounds/hiss.mp3` |

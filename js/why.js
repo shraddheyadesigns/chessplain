@@ -5,6 +5,15 @@ import { BoardView } from './board.js';
 import { Pos, Move, parseSq } from './pos.js';
 import { describe } from './review.js';
 import { moveFacts, positionFacts, bullets } from './facts.js';
+import { audience, setAudience, AUDIENCES } from './teach.js';
+
+// moves in the bot's answer that appear nowhere in the engine's facts: the answer may be inventing chess
+export function offFacts(text, f) {
+  const known = JSON.stringify(f).replace(/[+#]/g, ''), out = [];
+  for (const m of String(text).matchAll(SAN_RE)) { const s = m[2].replace(/[+#]/g, ''); if (!/^[KQRBN]|x|O-O/.test(s)) continue;   // bare squares are too common to judge
+    if (!known.includes(s) && !out.includes(m[2])) out.push(m[2]); }
+  return out;
+}
 
 export function wearCap(el, on = true) {
   if (!el) return; const old = el.querySelector(':scope > .capwrap'); if (old) old.remove();
@@ -129,35 +138,60 @@ function snap(host, fen, { last = null, eyes = null, arrows = null, flip = false
 }
 const arrowOf = (uci, color) => ({ from: parseSq(uci.slice(0, 2)), to: parseSq(uci.slice(2, 4)), color });
 
-const VOICE = `Voice: you're a chill Gen Z chess friend texting them. Casual, warm, a bit playful (think "lowkey", "ngl", "fr", "no cap", "it's giving"), and 1 to 3 emojis that fit. Never mean, never cringe-heavy, and the chess has to stay exactly right.`;
-const FORMAT = `Format, keep it SHORT (about 50 words in total):
+// Simple (beginners) and Detailed (club and up) get different words, depth and tone: see EXPLAIN.md
+const VOICES = {
+  simple: `Voice: you're a chill Gen Z chess friend texting them. Casual, warm, a bit playful (think "lowkey", "ngl", "fr", "no cap", "it's giving"), and 1 to 3 emojis that fit. Encouraging and corrective. Never mean, never cringe-heavy, and the chess has to stay exactly right.`,
+  detailed: `Voice: a sharp, friendly coach. Direct and analytical, light on slang, at most 1 emoji. The chess has to stay exactly right.`,
+};
+const AUD = {
+  simple: `Audience: a beginner. No jargon: if a chess word is needed, explain it in a few words. Show the proof as one or two moves, not a long line. Never let "blunder" or "mistake" be the whole explanation: say what is lost and by which move ("this loses a knight because the queen forks your king and rook"). For a capture, frame it as "if you take here, what takes back?" using the capture ledger.`,
+  detailed: `Audience: an experienced club player. Standard chess terms are fine. Show three to five moves of the line, say why the engine's alternative is better, and use any positional facts given (king safety, activity, pawn structure). For a capture, give the ledger after the whole exchange, including a defender that can't take back.`,
+};
+const FORMATS = {
+  simple: `Format, keep it SHORT (about 55 words in total):
 **A one-line verdict in double asterisks**
-- 2 or 3 bullets, each under 15 words, starting with "- ". Put the key move or idea in **bold**.
-No "Bottom line", no paragraphs. Write moves in plain notation (like Nxd1 or 12. Qe2) so they can be tapped.`;
+- 2 or 3 bullets, each under 16 words, starting with "- ". Put the key move or idea in **bold**.
+- If the facts have a "lesson", end with one last line: "Lesson: " and the lesson, reworded if you like.
+No "Bottom line", no paragraphs. Write moves in plain notation (like Nxd1 or 12. Qe2) so they can be tapped.`,
+  detailed: `Format (about 100 words in total):
+**A one-line verdict in double asterisks**
+- 3 or 4 bullets starting with "- ", each one concrete. Put the key move or idea in **bold**.
+- If the facts have a "lesson", end with one last line: "Lesson: " and the lesson.
+No "Bottom line", no long paragraphs. Write moves in plain notation (like Nxd1 or 12. Qe2) so they can be tapped.`,
+};
+const voice = () => VOICES[audience()], fmt = () => FORMATS[audience()];
 const RULES = `Rules:
-- Use ONLY the facts in the JSON below. They come from Stockfish and from checking the board. Do not add any tactic, plan, square or evaluation that is not in the facts. If the facts don't give a reason, say the engine's reason is deep and point to the line.
-- Plain words, like a friend at the board. If you use a chess term, explain it in a few words.
+- Use ONLY the facts in the JSON below. They come from Stockfish and from checking the board. Do not add any tactic, plan, square, move or evaluation that is not in the facts. If the facts don't give a reason, say the engine's reason is deep and point to the line.
+- Order: the verdict in plain language, the concrete reason (material, king safety, a tactic), the proof (the forcing line from the facts), what the opponent wanted or threatened if the facts say, the alternative, the lesson.
+- Never say a move is better without giving the move that follows it from the facts' line.
+- Captures: use "capture_ledger" (what takes back, free / even trade / wins / gives, a defender that can't take back because it's pinned, a defender removed). Count the material after the whole exchange, not just the first capture.
+- Brilliant: say exactly what was given up, then "but because of Y, they can't stop Z" using "if_they_take_the_offer" and the line. If those aren't in the facts, don't call it brilliant.
+- Mistakes and blunders: show the punishment (their best answer and what it wins), and use "severity" for how bad it is.
+- If "engine_certainty" is in the facts, say it plainly instead of sounding sure.
 - Be honest about size: go by the win chances and evals given. Don't call something winning unless the facts do.
 - Write moves exactly as given.`;
+const VOICE = VOICES.simple;
 const LABELS = `Labels: best/excellent/good = fine moves; inaccuracy/mistake/blunder = lost about 10 / 20 / more than 20 points of winning chance; miss = didn't punish the opponent's slip; great = the only good move; brilliant = a sacrifice that works; book = known opening theory.`;
 function slim(f) { return JSON.stringify(f, (k, v) => (k === 'endFen' || k === 'template' ? undefined : v)); }
 function movePrompt(f) {
   if (f.label === 'book') return `You are the Why bot inside Chessplain, a chess review app. The player tapped "Why?" on ${f.move}, which is a book move (known opening theory: ${f.opening}).
 Reply with one bold line naming the opening in double asterisks, then one short line saying in plain words that this is a normal, well-known way to play here. No teasing.
 ${VOICE}`;
-  return `You are the Why bot inside Chessplain, a chess review app for club players. Explain one move: ${f.move}, played by ${f.side}, labelled "${f.label}". The engine's own one-line note was: "${f.template}"
+  return `You are the Why bot inside Chessplain, a chess review app. Explain one move: ${f.move}, played by ${f.side}, labelled "${f.label}". The engine's own one-line note was: "${f.template}"
+${AUD[audience()]}
 ${RULES}
 ${LABELS}
-${VOICE}
-${FORMAT}
+${voice()}
+${fmt()}
 Cover what the move does or allows, why it got this label, and what was better if anything. The board is being acted out next to you.
 Facts (JSON): ${slim(f)}`;
 }
 function posPrompt(f) {
-  return `You are the Why bot inside Chessplain, a chess app for club players. The player wants to understand this position: who is better, why, and why the engine's top move is the right idea. Strong players found it confusing, so be concrete.
+  return `You are the Why bot inside Chessplain, a chess app. The player wants to understand this position: who is better, why, and why the engine's top move is the right idea. Be concrete.
+${AUD[audience()]}
 ${RULES}
-${VOICE}
-${FORMAT}
+${voice()}
+${fmt()}
 If the facts list tempting moves that fail, use one of them to show why the obvious idea doesn't work. If there is a sacrifice, explain what is given up and what is gained.
 Facts (JSON): ${slim(f)}`;
 }
@@ -236,7 +270,7 @@ async function demo(opts) {
   d.strip.innerHTML = `<div class="ask"><input placeholder="Ask a follow-up, e.g. why not Bxc6?" aria-label="Ask a follow-up"><button class="btn" type="button">Ask <kbd>↵</kbd></button></div>
     <p class="small muted note" hidden></p>
     <details><summary class="mono">What the engine found</summary><ul class="facts"></ul></details>
-    <div class="row"><button class="tbtn harder" type="button">Think harder</button><span class="mono depth"></span></div>`;
+    <div class="row"><span class="aud" role="group" aria-label="Explain for">${Object.entries(AUDIENCES).map(([k, n]) => `<button class="tbtn" type="button" data-aud="${k}" aria-pressed="${audience() === k}">${n}</button>`).join('')}</span><button class="tbtn harder" type="button">Think harder</button><span class="mono depth"></span></div>`;
   (opts.panel || host).appendChild(d.strip); d.panel = opts.panel;
   // he talks in the thought bubble on the right, where he always explains things
   d.box = d.panel && (d.panel.querySelector('.think .btext') || d.panel.querySelector('.think .in'));
@@ -267,6 +301,8 @@ async function demo(opts) {
     try {
       const { text } = await s(prompt, { modelTier: 'quick', signal: ctl.signal, onText: ({ text }) => { if (!d.dead) { setRich(box, text); placeBubble(d); } } });
       if (convo) convo.answer = text;
+      const odd = convo && convo.facts ? offFacts(text, convo.facts) : [];
+      if (odd.length && !d.dead) { note.hidden = false; note.textContent = `Heads up: ${odd.join(', ')} isn't in the engine's facts. Trust the list under "What the engine found".`; q('details').open = true; }
     } catch (e) {
       if (e && e.code === 'cancelled') return;
       setRich(box, (e && e.text) || fallback.map(x => '- ' + x).join('\n')); note.hidden = false; note.textContent = sampleErrorText(e); setEyes(d.botSvg, 'confused');
@@ -284,9 +320,12 @@ async function demo(opts) {
     if (!isMove && !d.steps) play(positionSteps(opts.fen, f));
     const bl = bullets(f);
     q('.facts').innerHTML = bl.map(x => `<li>${esc(x)}</li>`).join('');
-    convo = { prompt: isMove ? movePrompt(f) : posPrompt(f), answer: '' };
-    await ask(convo.prompt, bl);
+    convo = { facts: f, prompt: isMove ? movePrompt(f) : posPrompt(f), answer: '' };
+    note.hidden = true; await ask(convo.prompt, bl);
   };
+  d.strip.querySelectorAll('[data-aud]').forEach(btn => btn.onclick = () => {
+    setAudience(btn.dataset.aud); d.strip.querySelectorAll('[data-aud]').forEach(x => x.setAttribute('aria-pressed', x === btn)); run();
+  });
   q('.harder').onclick = () => { depth = depth >= 20 ? 24 : 20; toast(`Thinking harder (depth ${depth}). This can take a little while.`); run(); };
   const follow = async () => {
     const inp = q('.ask input'), text = inp.value.trim(); if (!text || !convo) return; inp.value = '';
@@ -415,6 +454,7 @@ async function openDrawer(opts) {
     try {
       const { text } = await s(prompt, { modelTier: 'quick', signal: ctl.signal, onText: ({ text }) => { box.textContent = text; } });
       convo.answer = text; setEyes(bot, mood, [0.2, -0.3]); cap.textContent = 'The Why bot';
+      const odd = offFacts(text, convo.facts); if (odd.length) { $('#ansNote').textContent = `Heads up: ${odd.join(', ')} isn't in the engine's facts. Trust the list below.`; $('#factBox').open = true; }
     } catch (e) {
       const msg = sampleErrorText(e); if (e && e.code === 'cancelled') return;
       box.textContent = (e && e.text) || fallback.map(b => '- ' + b).join('\n'); $('#ansNote').textContent = msg; setEyes(bot, 'confused'); cap.textContent = 'The engine\'s facts';

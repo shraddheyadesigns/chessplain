@@ -119,11 +119,21 @@ export class BoardView {
     this.highlight(hl ? [hl.from, hl.to] : []);
     let after = 0;
     if (cap) { const f = (cap.t === 'b' ? bishopGrapple : rookTrain)(this, cap.el, cap.victim, last.from, last.to); this._fx.push(f); after = f.ms; }
-    // check: a lightning strike from each checking piece to the king, once the move has landed
-    if (last && pos.isCheck() && this.fxOK()) { const k = pos.king(pos.turn); for (const c of pos.checkers()) this._fx.push(lightning(this, c, k, after ? after - 120 : 200)); }
+    // check: a lightning strike from each checking piece to the king, once the move has landed. Checkmate by a rook
+    // or a bishop: instead, its train runs into the king, or it fires its arrow at him (he stays put, with X eyes).
+    if (last && pos.isCheck() && this.fxOK()) {
+      const k = pos.king(pos.turn), kEl = this.pieces.get(k), mate = pos.isCheckmate();
+      for (const c of pos.checkers()) {
+        const t = pos.pieceType(c), el = this.pieces.get(c);
+        if (mate && el && kEl && (t === 'r' || t === 'b')) this._fx.push(this.later(after ? after + 60 : 260, () => (t === 'b' ? bishopGrapple : rookTrain)(this, el, kEl, c, k, { mate: true })));
+        else this._fx.push(lightning(this, c, k, after ? after - 120 : 200));
+      }
+    }
     this._fxMs = after;
     if (sound && last) play(pos.isCheck() ? 'check' : captured ? 'capture' : 'move');
   }
+  // an effect that starts after ms (stop() before then just cancels it)
+  later(ms, start) { let f = null; const t = setTimeout(() => { f = start(); }, ms); return { stop: () => { clearTimeout(t); if (f) f.stop(); }, ms: ms + 1500 }; }
   dirOf(a, b) { const [x1, y1] = this.center(a), [x2, y2] = this.center(b); return [x2 - x1, y2 - y1]; }
   fxOK() { return !reduceMotion() && (this.fxOn || !this.el.classList.contains('mini')) && this.el.offsetParent !== null; }
   // a new position or a flip: snap any running effect to its end

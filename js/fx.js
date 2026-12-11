@@ -148,7 +148,8 @@ const BODIES = SEGS.filter(s => s.k !== 'gap').map(s => (TRAIN - (s.x0 + s.w / 2
 // stretch, clipped) and every carriage that rolls over the captured piece lands an impact; the first one knocks
 // it off to the capturer's tray. The rook bounds along behind the last carriage and lands on the target as it leaves.
 // Nothing here is held with fill:'forwards', so an interrupted capture can never leave a squished rook behind.
-export function rookTrain(bv, el, victim, from, to) {
+// mate: the rook gives checkmate; the train runs into the king (X eyes, he stays put) and the rook hops back home.
+export function rookTrain(bv, el, victim, from, to, { mate = false } = {}) {
   const col = el.dataset.code && el.dataset.code === el.dataset.code.toUpperCase() ? 'w' : 'b';
   const art = trainArt(col), LEN = TRAIN / 32, TH = THICK / 32;
   const [ax, ay] = bv.xy(from), [bx, by] = bv.xy(to), horiz = ay === by;
@@ -179,7 +180,7 @@ export function rookTrain(bv, el, victim, from, to) {
   const squish = (k, ms) => body.animate([{ transform: `scale(${1 + .2 * k},${1 - .16 * k})` }, { transform: `scale(${1 - .06 * k},${1 + .07 * k})`, offset: .55 }, { transform: 'none' }], { duration: ms, easing: 'ease-out' });
   // 1. it hops out of the way
   body.animate([{ transform: 'none' }, { transform: 'scale(.88,1.14)', offset: .25 }, { transform: 'scale(.96,1.04)', offset: .6 }, { transform: 'none' }], { duration: ASIDE, easing: 'ease-out' });
-  let hits = 0, run = null, rumble = null, landT = null, lastHop = 0;
+  let hits = 0, run = null, rumble = null, landT = null, lastHop = 0, back = null;
   const hopLen = (n - 1) / Math.max(1, Math.round((n - 1) / 2)), H = 30;
   const aside = clock(ASIDE, ms => { const t = ms / ASIDE; rookAt(0, OFF * easeOut(t), 26 * Math.sin(Math.PI * t)); }, () => {
     squish(.8, 220);
@@ -191,11 +192,12 @@ export function rookTrain(bv, el, victim, from, to) {
       const u = Math.min(u1, uAt(ms)); place(u);
       while (hits < BODIES.length && u >= hitU + BODIES[hits]) {
         const first = hits === 0; hits++;
-        if (first && victim) bv.fly(victim, { kick: [hx, hy], power: 2.2 });   // blown away by the train
+        if (first && victim && mate) { bv.setPieceEyes(victim, 'dead'); const vb = pcb(victim); if (vb) vb.animate([{ transform: 'none' }, { transform: `translate(${hx * 9}px,${hy * 9}px) rotate(${hx >= 0 ? 9 : -9}deg) scale(1.1,.86)` }, { transform: 'translate(-2px,0) rotate(-3deg)' }, { transform: 'none' }], { duration: 380 }); }
+        else if (first && victim) bv.fly(victim, { kick: [hx, hy], power: 2.2 });   // blown away by the train
         impact(bv, tx, ty, { power: first ? 1 : .55, dx: hx, dy: hy });
         run.hold(first ? 70 : 35);                                // hit-stop
       }
-      const along = Math.max(0, Math.min(n - 1, u - LEN - .95));
+      const along = mate ? 0 : Math.max(0, Math.min(n - 1, u - LEN - .95));
       if (along > 0) {
         const hop = Math.floor(along / hopLen + 1e-6);
         if (hop > lastHop && along < n - 1) { lastHop = hop; squish(.6, 180); }   // touch down between bounds
@@ -203,6 +205,8 @@ export function rookTrain(bv, el, victim, from, to) {
       }
     }, () => {
       clip.remove(); rumble && rumble.cancel();
+      // mate: it hops back onto its own square
+      if (mate) { back = clock(LAND, ms => { const t = ms / LAND; rookAt(0, OFF * (1 - easeOut(t)), 22 * Math.sin(Math.PI * t)); }, () => { squish(.9, 220); landT = setTimeout(stop, 220); }); return; }
       // 3. it lands on the target square
       rookAt(n - 1, 0, 0); el.style.zIndex = '';
       body.getAnimations().forEach(a => a.cancel());
@@ -213,12 +217,12 @@ export function rookTrain(bv, el, victim, from, to) {
   let done = false;
   function stop() {
     if (done) return; done = true;
-    aside.stop(); clearTimeout(landT); run && run.stop(); rumble && rumble.cancel(); clip.remove();
-    if (victim && victim.isConnected) bv.drop(victim);
+    aside.stop(); clearTimeout(landT); run && run.stop(); back && back.stop(); rumble && rumble.cancel(); clip.remove();
+    if (victim && victim.isConnected && !mate) bv.drop(victim);
     body.getAnimations().forEach(a => a.cancel());
-    el.style.visibility = ''; el.style.zIndex = ''; el.style.transition = ''; bv.place(el, to);
+    el.style.visibility = ''; el.style.zIndex = ''; el.style.transition = ''; bv.place(el, mate ? from : to);
   }
-  return { stop, ms: ASIDE + RUN + BODIES.length * 50 + LAND };
+  return { stop, ms: ASIDE + RUN + BODIES.length * 50 + LAND + (mate ? 220 : 0) };
 }
 
 // ---------------------------------------------------------------- bishop capture: grappling hook
@@ -251,7 +255,8 @@ function arrowArt(rad) {
   g.putImageData(img, 0, 0); return { url: cv.toDataURL(), size: S * APX };
 }
 const snap = v => Math.round(v / APX) * APX;
-export function bishopGrapple(bv, el, victim, from, to) {
+// mate: the bishop gives checkmate; it only fires the arrow (the king gets X eyes and stays), then the rope fades.
+export function bishopGrapple(bv, el, victim, from, to, { mate = false } = {}) {
   const [fx, fy] = bv.center(from), [tx, ty] = bv.center(to);
   const L = Math.hypot(tx - fx, ty - fy), ux = (tx - fx) / L, uy = (ty - fy) / L, ang = Math.atan2(uy, ux) * 180 / Math.PI;
   const svg = svgLayer(bv);
@@ -272,7 +277,7 @@ export function bishopGrapple(bv, el, victim, from, to) {
     ropeU.setAttribute('stroke-width', (w + 3.4).toFixed(2)); rope.setAttribute('stroke-width', w.toFixed(2));
   };
   const sx = fx + ux * 24, sy = fy + uy * 24, ex = tx - ux * 20, ey = ty - uy * 20;   // the tip stops at the target's edge
-  const AIM = 130, FLY = 280, HOLD = 210, ZIP = 300, LAND = 320, T = AIM + FLY + HOLD + ZIP + LAND;
+  const AIM = 130, FLY = 280, HOLD = 210, ZIP = 300, LAND = 320, FADE = 420, T = mate ? AIM + FLY + HOLD + FADE : AIM + FLY + HOLD + ZIP + LAND;
   el.style.transition = 'none'; at(el, fx, fy);
   const body = pcb(el), vbody = pcb(victim);
   body.animate([{ transform: 'none' }, { transform: 'scale(1.08,.9)', offset: .5 }, { transform: 'none' }], { duration: AIM + 120, easing: 'ease-out' });
@@ -288,7 +293,8 @@ export function bishopGrapple(bv, el, victim, from, to) {
       line(sx, sy, x - ux * 34, y - uy * 34, 78 * sl * Math.sin(r * 9 + .4), -58 * sl * Math.sin(r * 9 + 2.2), 4.6 - 1.7 * r); return;
     }
     aim(ex, ey);
-    if (!stuck) { stuck = true; if (vbody) vbody.animate([{ transform: 'none' }, { transform: `translate(${ux * 5}px,${uy * 5}px) rotate(${ux >= 0 ? 7 : -7}deg)` }, { transform: 'translate(-2px,0) rotate(-3deg)' }, { transform: 'none' }], { duration: 260 }); bv.setPieceEyes(victim, 'dead'); }   // hit: X eyes
+    if (!stuck) { stuck = true; if (vbody) vbody.animate([{ transform: 'none' }, { transform: `translate(${ux * 5}px,${uy * 5}px) rotate(${ux >= 0 ? 7 : -7}deg)` }, { transform: 'translate(-2px,0) rotate(-3deg)' }, { transform: 'none' }], { duration: 260 }); bv.setPieceEyes(victim, 'dead'); if (mate) impact(bv, tx, ty, { power: .9, dx: ux, dy: uy }); }   // hit: X eyes
+    if (mate && ms >= AIM + FLY + HOLD) { svg.style.opacity = Math.max(0, 1 - (ms - AIM - FLY - HOLD) / FADE).toFixed(2); return; }
     if (ms < AIM + FLY + HOLD) {   // the twang: snaps taut and vibrates out
       const s = (ms - AIM - FLY) / 1000, v = 34 * Math.exp(-s * 14) * Math.sin(s * 80);
       line(sx, sy, ex - ux * 34, ey - uy * 34, v, -v * .6, 3.1); return;
@@ -310,9 +316,9 @@ export function bishopGrapple(bv, el, victim, from, to) {
   let done = false;
   function stop() {
     if (done) return; done = true; c.stop(); svg.remove();
-    if (!yanked && victim && victim.isConnected) bv.drop(victim);
+    if (!yanked && !mate && victim && victim.isConnected) bv.drop(victim);
     body.getAnimations().forEach(a => a.cancel());
-    el.style.transition = ''; bv.place(el, to);
+    el.style.transition = ''; bv.place(el, mate ? from : to);
   }
   return { stop, ms: T + 70 };
 }

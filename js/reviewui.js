@@ -10,6 +10,7 @@ import { renderBar } from './bars.js';
 import { play } from './sound.js';
 import { sqName } from './pos.js';
 import { thought, setRich } from './why.js';
+import { captureLedger, ledgerText, lesson, severity, audience } from './teach.js';
 
 let board, R = null, depth = store.get('depth', 14);
 export const DEPTHS = [{ name: 'Quick', d: 10 }, { name: 'Normal', d: 14 }, { name: 'Deep', d: 17 }];
@@ -298,6 +299,13 @@ function render0(how = 'jump') {
   const cats = rec.label === 'book' ? [] : categories(R.positions[i], m, rec.played);
   // brilliant: the follow-up that makes the offer work
   if (rec.if_taken) { const it = rec.if_taken, a = it.answer; cats.splice(Math.min(1, cats.length), 0, ['then', `with ${it.take}, you answer ${a.san}${a.phrases.length ? `, which ${join(a.phrases)}` : ''}${it.mate_in ? ` and mate in ${it.mate_in}` : ''}`]); }
+  // the teaching layer (EXPLAIN.md): the capture ledger, how bad it was, and one lesson
+  if (rec.label !== 'book' && !rec.played.mate) {
+    const led = captureLedger(R.positions[i], m), good = ['best', 'excellent', 'great', 'brilliant', 'good'].includes(rec.label);
+    if (led) cats.push(['trade', ledgerText(led, rec.side, audience(), good)]);
+    const sev = severity(rec); if (sev && sev.level !== 'small') cats.push(['cost', sev.text]);
+    const les = lesson(rec, audience(), led); if (les) cats.push(['lesson', les]);
+  }
   const catText = cats.map(([k, s]) => `[[${k}]]${s}`).join('\n');
   const t = thought(card, { mood: rec.played.mate ? 'happy' : MOOD[L], small: true, text });
   headIn(t, i, rec.san, R.positions[i].at(m.from), m, L, (rec.played.mate ? 'Checkmate' : LABEL_TEXT[rec.label]));
@@ -318,7 +326,7 @@ function split(t = '') {
 }
 function short(t = '') { return split(clean(t))[0]; }
 // the fold: a thin line and a "More" chevron; opening it grows the bubble in place
-const CAT_EMO = { wins: '🎯', gives: '🎁', threatens: '👀', sets: '🪤', leaves: '⚠️', then: '💡' };
+const CAT_EMO = { wins: '🎯', gives: '🎁', threatens: '👀', sets: '🪤', leaves: '⚠️', then: '💡', trade: '⚖️', cost: '📉', lesson: '📌' };
 function moreIn(t, rest, catText = '') {
   const body = t.box.querySelector('.btext') || t.box;
   const wrap = document.createElement('div'); wrap.className = 'bfold' + (R.moreOpen ? ' open' : '');

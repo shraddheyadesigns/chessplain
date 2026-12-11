@@ -85,6 +85,12 @@ function canBeSaved(b, s) {
   }
   return false;
 }
+// the first n moves of a line, keeping their move numbers ("3. d4 exd4 4. c3"), never a dangling "4."
+export function firstMoves(line, n) {
+  const out = []; let k = 0;
+  for (const t of String(line).split(/\s+/)) { if (/^\d+\.+$/.test(t)) { if (k < n) out.push(t); continue; } if (k++ >= n) break; out.push(t); }
+  return out.join(' ');
+}
 export const join = ph => { ph = ph.filter(Boolean); if (!ph.length) return ''; return ph.length === 1 ? ph[0] : ph.slice(0, -1).join(', ') + ' and ' + ph[ph.length - 1]; };
 
 export function describe(board, m, prevCap = null) {
@@ -294,6 +300,8 @@ export async function reviewMove(eng, book, board, move, prev, prev2 = null) {
         if (rec.if_taken.win < 45) { rec.label = loss <= 2 ? 'excellent' : 'good'; delete rec.if_taken; }
       }
     }
+    // no concrete line that shows the offer works: don't call it brilliant (EXPLAIN.md)
+    if (rec.label === 'brilliant' && !rec.if_taken) rec.label = isBest ? 'best' : 'excellent';
   }
   rec.eyes = eyes(after, rec);
   rec.explain = explain(rec, you, opp);
@@ -346,8 +354,9 @@ export function explain(r, you, opp) {
     if (b.mate_in) out.push(`${bm.san} was a forced mate in ${b.mate_in}.`);
     else if (missedWin) { let s = `${cap(bm.san)} was there instead`; s += bm.phrases.length ? `: it ${does(bm)}` : ''; out.push(s + `. In that line (${b.line}) ${bSwing}.`); }
     else if (L === 'good') out.push(bm.phrases.length ? `${cap(bm.san)} was a touch better: it ${does(bm)}.` : `${cap(bm.san)} was a touch better.`);
-    else if (bm.phrases.length) out.push(`Better was ${bm.san}, which ${does(bm)}.`);
-    else out.push(`Better was ${bm.san}.`);
+    // never "better" without the next moves that show it (the bubble strips the brackets; "More" and Why keep them)
+    else if (bm.phrases.length) out.push(`Better was ${bm.san}, which ${does(bm)} (${firstMoves(b.line, 3)}).`);
+    else out.push(`Better was ${bm.san} (${firstMoves(b.line, 3)}).`);
     if (!(p && (p.mate_in || pNet <= -1)) && !missedWin) out.push(`Nothing is lost on the spot; ${you}'s winning chance goes from ${drop}.`);
     return out.join(' ');
   }
@@ -451,7 +460,7 @@ export function categories(board, m, played = null) {
   if (sets.length) out.push(['sets', join(sets)]);
   return out.slice(0, 5);
 }
-export const CAT_LABEL = { wins: 'Won', gives: 'Offers', threatens: 'Threatens', sets: 'Sets up', leaves: 'Leaves', then: 'If they take it' };
+export const CAT_LABEL = { wins: 'Won', gives: 'Offers', threatens: 'Threatens', sets: 'Sets up', leaves: 'Leaves', then: 'If they take it', trade: 'The trade', cost: 'Cost', lesson: 'Lesson' };
 
 // threat arrows: pieces (either side) that are attacked and not safely defended right now
 export function threats(after, max = 3) {

@@ -2,6 +2,7 @@
 // why the obvious moves fail, sacrifices. Every fact comes from the board or the engine.
 import { Pos, Move, VAL, NAME, sqName, FILES } from './pos.js';
 import { describe, enPrise, asTurn, lineOutcome, swingPhrase, winPct, povScore, fmtScore, join, SIDE, see } from './review.js';
+import { captureLedger, ledgerText, severity, certainty, difficulty, lesson, audience } from './teach.js';
 
 const dist = (a, b) => Math.max(Math.abs((a & 7) - (b & 7)), Math.abs((a >> 3) - (b >> 3)));
 const isWhite = p => p === p.toUpperCase();
@@ -199,6 +200,16 @@ export async function moveFacts(eng, rec, book, opening, depth) {
   const f = { kind: 'move', move: rec.san, side: rec.side, label: rec.label, win_before: Math.round(rec.win_before), win_after: Math.round(rec.win_after),
     eval_before: rec.eval_before, eval_after: rec.eval_after, does: rec.played.phrases, template: rec.explain };
   if (rec.label === 'book') { f.opening = opening || 'a known opening line'; return f; }
+  // the teaching layer (EXPLAIN.md): who it's for, the capture ledger, severity, certainty, difficulty, the lesson
+  const aud = audience(), good = ['best', 'excellent', 'great', 'brilliant', 'good'].includes(rec.label);
+  f.audience = aud;
+  const led = captureLedger(board, Move.fromUci(rec.uci));
+  if (led) { f.capture_ledger = led; f.capture_ledger_text = ledgerText(led, rec.side, aud, good); }
+  const sev = severity(rec); if (sev) f.severity = sev.text;
+  const cert = certainty(rec); if (cert.length) f.engine_certainty = cert;
+  const dif = difficulty(rec); if (dif) f.why_hard_to_find = dif;
+  if (rec.if_taken) f.if_they_take_the_offer = { take: rec.if_taken.take, answer: rec.if_taken.answer.san, answer_does: rec.if_taken.answer.phrases, line: rec.if_taken.line, mate_in: rec.if_taken.mate_in, win: rec.if_taken.win };
+  const les = lesson(rec, aud, led); if (les) f.lesson = les;
   const qi = quietIdea(board, Move.fromUci(rec.uci), [Move.fromUci(rec.uci), ...(rec.punish ? rec.punish.pv.map(Move.fromUci) : [])]);
   if (qi.length && ['best', 'excellent', 'great', 'brilliant', 'good'].includes(rec.label)) f.quiet_idea = qi;
   if (rec.played.mate) { f.checkmate = true; return f; }
@@ -262,6 +273,10 @@ export function bullets(f) {
   if (f.opening) { out.push(`Book move: ${f.opening}. Known theory, nothing to explain here.`); return out; }
   if (f.checkmate) return ['Checkmate. Game over.'];
   out.push(f.template);
+  if (f.severity) out.push(f.severity);
+  if (f.capture_ledger_text) out.push(f.capture_ledger_text);
+  if (f.why_hard_to_find) out.push(`Hard to find: ${join(f.why_hard_to_find)}.`);
+  if (f.engine_certainty) out.push(...f.engine_certainty);
   if (f.quiet_idea) out.push(`The idea: it ${join(f.quiet_idea)}.`);
   if (f.threat_if_they_had_passed) { const t = f.threat_if_they_had_passed, good = ['best', 'excellent', 'great', 'brilliant', 'good'].includes(f.label);
     out.push(`${good ? 'It meets a real threat: ' : 'Something to watch: '}if ${f.side} had done nothing, ${t.by} would play ${t.move}${t.does.length ? ', which ' + join(t.does) : ''}.`); }
@@ -270,5 +285,8 @@ export function bullets(f) {
   if (f.sacrifice) out.push(`It's a sacrifice: ${f.sacrifice.gives} in the engine's line, but the other king ends up ${f.sacrifice.theirKingAfter}.`);
   if (f.next_idea && f.next_idea.does.length) out.push(`After ${f.next_idea.after}, the idea is ${f.next_idea.then}, which ${join(f.next_idea.does)}.`);
   if (f.obvious_moves_that_fail) for (const x of f.obvious_moves_that_fail) out.push(`${x.move} looks natural (${x.idea}) but ${x.answer ? x.answer + (x.answer_does.length ? ' ' + join(x.answer_does) : ' answers it') : 'falls short'}${x.result ? '; ' + x.result : ''}.`);
+  // never "better" without the next moves
+  if (f.engine_move && f.engine_move.line && !/\(.+\)/.test(f.template || '')) out.push(`Better was ${f.engine_move.move}: ${f.engine_move.line}.`);
+  if (f.lesson) out.push(`Lesson: ${f.lesson}`);
   return out;
 }

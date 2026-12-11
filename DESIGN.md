@@ -70,6 +70,9 @@ sad, sleepy after ~20 plies. Strong/Max bots play on a clean board with no moods
   on the target as the train leaves. Nothing is held with `fill: 'forwards'`, so a cut-short capture can never
   leave a squished rook behind.
 - **Queen and other captures**: no special animation yet, just the flight to the tray.
+- **Checkmate by a rook or bishop**: the rook's train runs into the king (he gets X eyes and stays put) and
+  the rook hops back home; a bishop fires its arrow at the king and stays on its square. Other mates keep the
+  lightning.
 - **Impact** (a plain, heavy hit; no flashes or speed lines, those didn't fit the style): a split-second
   hit-stop, the board punches out a hair, jolts along the hit, then rumbles for a moment and settles.
 - **Check**: yellow lightning in pixel dither (pale core, yellow bolt, dithered glow). First a bolt falls from

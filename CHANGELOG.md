@@ -1,0 +1,62 @@
+# Changelog
+
+Newest first. Dates are when the change was pushed to `main`.
+
+## 2026-12-11: explanations you can check against the board
+
+Based on research into what players find missing in move reviews (see `EXPLAIN.md` for the full spec).
+
+**Added**
+- `js/teach.js`, the teaching layer on top of the engine facts:
+  - **Capture ledger** for every capture: what was taken, what can take back, whether it's free, an even trade,
+    a win in the trade or a loss (a sacrifice when the move is good). It also catches a defender that **can't**
+    take back because it's pinned to the king (or a king that can't step into a guarded square), and a defender
+    the capture removes.
+  - **Severity** for slips: decisive (allows mate), big, costs material, or small ("nothing is lost right away").
+  - **Engine certainty**: says so when the game is already decided, when several moves are about equal, or when
+    the engine's reason is deep and no material changes hands.
+  - **Why it's hard to find** for great and brilliant moves: a quiet move, looks like it loses material, the only
+    move that works.
+  - **One lesson** per move, chosen from the motif the engine actually found: allowed mate, a hung piece, a fork,
+    a pin, a trap, a loosened defender, a missed punishment, a pinned recapture, a sacrifice, an only-move. No
+    generic advice when nothing concrete stands out.
+- **Simple / Detailed** switch in the Why panel (remembered). Simple: plain words, one or two moves of proof, a
+  board-level habit, encouraging. Detailed: chess terms, three to five moves, the alternative and the engine's
+  plan, the principle behind the lesson, direct.
+- Analysis bubble "More" now shows **The trade**, **Cost** and **Lesson** lines.
+- `EXPLAIN.md`: the explanation spec (six layers, captures, brilliants, blunders, audiences, guardrails).
+
+**Changed**
+- The Why bot's prompt asks for the six layers in order (verdict, reason, proof, the opponent's threat, the
+  alternative, the lesson) and has explicit rules for captures (count after the whole exchange), brilliants
+  ("you gave up X, but because of Y, they can't stop Z") and blunders (show the punishment and the severity).
+- "Better was …" always comes with the moves that follow it, so a better move never just looks worse.
+- The no-AI fallback bullets include the ledger, severity, certainty, the better line and the lesson.
+
+**Fixed / guarded**
+- A move is only labelled **brilliant** if there's a concrete line proving the offer works; otherwise it's best
+  or excellent.
+- **Invented moves are flagged**: if the AI's answer mentions a piece move or capture that appears nowhere in
+  the engine's facts, a "Heads up" note appears and the facts list opens.
+
+**Also in this round (board effects)**
+- **Checkmate by a rook**: its train runs into the king (X eyes, he stays put) and the rook hops back home.
+  **Checkmate by a bishop**: it fires its arrow at the king and stays on its square. Other mates and all checks
+  keep the lightning.
+
+## 2026-12-11: capture effects, round 3
+
+- Every captured piece gets X eyes and flies in a spinning arc into the capturer's tray beside their avatar; the
+  new tray icon pops in when it lands (off the board when there's no tray).
+- Bishop: pixel-dither arrow; the target gets X eyes when it sticks and is kicked off when the bishop lands.
+- Rook: hops aside instead of sinking; the train is the rook's colour (white or black) with a red stripe and
+  blows the target away; the rook bounds in behind the last car. Fixed the rook that could be left squished.
+- Check: a bolt falls from the sky onto the king, then a straighter bolt arcs from the checking piece.
+- Pinned pieces lunge toward a square they'd like to reach.
+- The homepage show plays the capture effects (train, knight with check, bishop grapple).
+
+## Earlier
+
+- Impact frames (punch, jolt, rumble), the bendy grappling rope, the full red train, dither lightning, pin
+  strain, Beginner fear hover, the scared jump, the new bishop shape.
+- Vercel adapter for the AI function, `CLAUDE.md`, `DESIGN.md`.

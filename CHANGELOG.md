@@ -9,6 +9,7 @@ Newest first. Dates are when the change was pushed to `main`.
   Take back / Flip / Resign / New, which do nothing before a game starts, and covered the Play button).
 - Take back, Flip, Resign and New appear once the game starts (press Play or just make a move). On desktop the
   same row is hidden before the first move too.
+- Added `FEEDBACK.md`: launch feedback, the plan for it, what's queued and what's parked until after launch.
 - **Coach mode is on by default.** The setting is saved under a new key (`coachOn`), so everyone starts with it on
   once; turning it off is remembered as before.
 

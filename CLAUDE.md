@@ -6,7 +6,7 @@ and scan a photo of a real board.
 
 Visual and voice rules live in [DESIGN.md](DESIGN.md). Read it before touching UI or copy.
 How moves are explained (the six layers, captures, brilliants, blunders, Simple vs Detailed, guardrails) lives in
-[EXPLAIN.md](EXPLAIN.md). Read it before touching explanations or AI prompts. Log every change in [CHANGELOG.md](CHANGELOG.md).
+[EXPLAIN.md](EXPLAIN.md). Read it before touching explanations or AI prompts. Log every change in [CHANGELOG.md](CHANGELOG.md). Feedback and the work queue live in [FEEDBACK.md](FEEDBACK.md); tick items off there as they ship.
 
 ## Stack
 

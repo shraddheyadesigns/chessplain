@@ -57,19 +57,30 @@ sad, sleepy after ~20 plies. Strong/Max bots play on a clean board with no moods
 
 ## Capture and check effects (`js/fx.js`)
 
-- **Bishop captures**: fires an arrow on a rope at the piece (the rope whips in S-bends and thins as it pays out,
-  twangs when the arrow sticks, hums tight during the zip), then zips along it onto the square, yanking the
-  captured piece away with one impact.
-- **Rook captures**: the rook squishes into the ground, a full red dither bullet train (a locomotive at each end,
-  four cars; side view along a rank, top view along a file) runs only from its square to the target while the
-  board rumbles. Every car that rolls over the captured piece lands an impact (the first flattens it), then the
-  rook pops up there.
+- **Every capture**: the taken piece gets X eyes and is knocked off the board in a spinning arc into the
+  capturer's tray beside their avatar (`BoardView.fly`). The newest tray icon stays hidden until the piece
+  lands, then pops in and the +N bumps. With no tray on screen (the homepage) it just flies off the board.
+- **Bishop captures**: fires a pixel-dither arrow (silver head, wooden shaft, red fletching, on the 32-per-square
+  grid) on a rope at the piece. The rope whips in S-bends and thins as it pays out, twangs when the arrow sticks
+  (the target gets X eyes), hums tight during the zip; then the bishop lands and kicks the piece off the board.
+- **Rook captures**: the rook hops aside, and a dither bullet train in the rook's own colour (white or black,
+  with a red stripe along the windows; a locomotive at each end, four cars; side view along a rank, top view
+  along a file) runs only from its square to the target while the board rumbles. Every car that rolls over the
+  captured piece lands an impact; the first blows it away. The rook bounds along behind the last car and lands
+  on the target as the train leaves. Nothing is held with `fill: 'forwards'`, so a cut-short capture can never
+  leave a squished rook behind.
+- **Queen and other captures**: no special animation yet, just the flight to the tray.
 - **Impact** (a plain, heavy hit; no flashes or speed lines, those didn't fit the style): a split-second
   hit-stop, the board punches out a hair, jolts along the hit, then rumbles for a moment and settles.
-- **Check**: a yellow lightning bolt in pixel dither (pale core, yellow bolt, dithered glow) from the checking
-  piece to the king, with yellow dither sparks, and an impact on the king as it strikes. No red in it.
+- **Check**: yellow lightning in pixel dither (pale core, yellow bolt, dithered glow). First a bolt falls from
+  the sky, above the board, onto the king (with an impact), then the same lightning arcs from the checking piece
+  to him. Bolts are a few long, gently bent strokes, not a zigzag. Yellow dither sparks; no red in it.
+- **Pins**: a pinned piece lunges, with angry eyes, toward a square it would go to if it weren't pinned (or the
+  one you tried), stretches, and snaps back. Once when the pin forms, now and then after, and when you try it.
 - **Beginner bot only**: hovering (or touching) a scared piece faintly lights, in amber, the line to the piece
   that scares it.
+- **Homepage**: the hero board's little show includes a train capture, a knight capture with check, a bishop
+  grapple and the back-rank mate, with every effect on (`new BoardView(el, { mini: true, fx: true })`).
 - All of these are skipped with reduced motion.
 
 ## Move labels

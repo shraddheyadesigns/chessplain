@@ -52,12 +52,17 @@ export function impact(bv, x, y, { power = 1, dx = 0, dy = 1 } = {}) {
   el.animate(frames, { duration: 460 * Math.max(.6, power), delay: 110, easing: 'linear', composite: 'add' });
 }
 
-// ---------------------------------------------------------------- the train (red, ordered dither, pixel art)
+// ---------------------------------------------------------------- the train (the rook's colour with a red stripe, ordered dither)
 // One art pixel = 1/32 of a square, like the checkmate dither. A full bullet train: a locomotive at each end
 // (the tail one facing back) and four cars. Side view for moves along a rank, top view along a file.
-const PAL = { O: [92, 20, 20], D: [152, 32, 30], R: [229, 72, 60], L: [255, 168, 152], W: [255, 232, 226] };
-const RAMP = ['W', 'L', 'R', 'D'];
-function paint(w, h, colourAt) {
+// A white rook runs a white train, a black rook a black one; both carry a red stripe (R) along the windows.
+// Tones 0..1 run along the ramp W, L, M, D (lightest to darkest) and are dithered between neighbours.
+const PALS = {
+  w: { O: [58, 52, 56], D: [150, 144, 146], M: [200, 195, 194], L: [234, 230, 224], W: [255, 252, 246], R: [222, 58, 48], Q: [150, 30, 28] },
+  b: { O: [14, 14, 18], D: [30, 30, 36], M: [52, 52, 60], L: [84, 84, 96], W: [128, 128, 142], R: [214, 52, 44], Q: [130, 26, 24] },
+};
+const RAMP = ['W', 'L', 'M', 'D'];
+function paint(w, h, colourAt, PAL) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
   const g = cv.getContext('2d'), img = g.createImageData(w, h), inside = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) inside[y * w + x] = colourAt(x, y, 'in') ? 1 : 0;
@@ -86,9 +91,10 @@ const SEGS = (() => {
 })();
 const TRAIN = SEGS[SEGS.length - 1].x0 + LOCO, THICK = 24;
 const segAt = p => { for (const s of SEGS) if (p < s.x0 + s.w) return { s, lx: s.rev ? s.w - 1 - (p - s.x0) : p - s.x0 }; return null; };
-let ART = null;
-function trainArt() {
-  if (ART) return ART;
+const ART = {};
+function trainArt(col) {
+  if (ART[col]) return ART[col];
+  const PAL = PALS[col];
   // side view, nose to the right
   const side = paint(TRAIN, THICK, (x, y, mode) => {
     const { s, lx } = segAt(x), w = s.w;
@@ -110,12 +116,12 @@ function trainArt() {
     if (doors.includes(lx) && y >= 7 && y <= 17) return 'O';
     if (y >= 8 && y <= 12 && (!loco || lx < 28 - (12 - y) * .8)) {                      // the window band
       const win = lx - 3, inDoor = lx >= doors[0] && lx <= doors[1];
-      return win >= 0 && win % 5 < 3 && y >= 9 && y <= 11 && !inDoor ? 'O' : 'R';
+      return win >= 0 && win % 5 < 3 && y >= 9 && y <= 11 && !inDoor ? 'O' : y === 12 ? 'Q' : 'R';
     }
-    if (y <= 6) return .22 + (6 - y) * .03;                                             // roof: lighter red
+    if (y <= 6) return .12 + (6 - y) * .03;                                             // roof: the lightest
     if (y >= 18) return .85;                                                             // skirt
-    return .42 + (y - 13) * .05 + (loco && lx > 24 ? .06 : 0);                          // lower body: red, darker toward the bottom
-  });
+    return .36 + (y - 13) * .06 + (loco && lx > 24 ? .06 : 0);                          // lower body, darker toward the bottom
+  }, PAL);
   // top view, nose up: a rounded roof shaded like a cylinder
   const top = paint(THICK, TRAIN, (x, y, mode) => {
     const { s, lx } = segAt(TRAIN - 1 - y), cx = 11.5, ax = Math.abs(x - cx);
@@ -129,19 +135,22 @@ function trainArt() {
     if (nose >= 6 && nose <= 10) return 'O';                                            // windscreen
     if (nose >= 22 && nose <= 26 && ax <= 3) return nose === 24 ? 'O' : 'D';            // pantograph
     if (s.k === 'car' && (lx - 4) % 9 === 0 && ax <= 2) return 'D';                     // roof vents
-    if (ax <= .5) return 'R';                                                            // the red stripe down the middle
-    return .3 + d ** 1.5 * .62;
-  });
-  return (ART = { side, top });
+    if (ax <= 1.5) return ax <= .5 ? 'R' : 'Q';                                          // the red stripe down the middle
+    return .12 + d ** 1.5 * .8;
+  }, PAL);
+  return (ART[col] = { side, top });
 }
 // where each body (locomotives and cars) sits along the train, measured back from the nose, in squares
 const BODIES = SEGS.filter(s => s.k !== 'gap').map(s => (TRAIN - (s.x0 + s.w / 2)) / 32).sort((a, b) => a - b);
 
-// ---------------------------------------------------------------- rook capture: sink, train, pop up
-// The rook squishes into the ground, a train runs from its square to the target (only that stretch, clipped)
-// and every carriage that rolls over the captured piece lands an impact; then the rook pops up there.
+// ---------------------------------------------------------------- rook capture: step aside, train, hop in behind it
+// The rook hops off to the side of its square, a train in its own colour runs from there to the target (only that
+// stretch, clipped) and every carriage that rolls over the captured piece lands an impact; the first one knocks
+// it off to the capturer's tray. The rook bounds along behind the last carriage and lands on the target as it leaves.
+// Nothing here is held with fill:'forwards', so an interrupted capture can never leave a squished rook behind.
 export function rookTrain(bv, el, victim, from, to) {
-  const art = trainArt(), LEN = TRAIN / 32, TH = THICK / 32;
+  const col = el.dataset.code && el.dataset.code === el.dataset.code.toUpperCase() ? 'w' : 'b';
+  const art = trainArt(col), LEN = TRAIN / 32, TH = THICK / 32;
   const [ax, ay] = bv.xy(from), [bx, by] = bv.xy(to), horiz = ay === by;
   const dir = horiz ? Math.sign(bx - ax) : Math.sign(by - ay), n = Math.abs(horiz ? bx - ax : by - ay) + 1;
   const clip = document.createElement('div'); clip.className = 'fxclip';
@@ -151,8 +160,7 @@ export function rookTrain(bv, el, victim, from, to) {
   tr.style.backgroundImage = `url(${horiz ? art.side : art.top})`;
   if (horiz) Object.assign(tr.style, { width: LEN / n * 100 + '%', height: TH * 100 + '%', top: '15%' });
   else Object.assign(tr.style, { height: LEN / n * 100 + '%', width: TH * 100 + '%', left: (1 - TH) / 2 * 100 + '%' });
-  const flip = horiz ? (dir < 0 ? 'scaleX(-1)' : '') : (dir > 0 ? 'scaleY(-1)' : '');
-  tr.style.transform = flip;
+  tr.style.transform = horiz ? (dir < 0 ? 'scaleX(-1)' : '') : (dir > 0 ? 'scaleY(-1)' : '');
   clip.appendChild(tr);
   // u = where the nose is, in squares from the rook's end of the clip; the train's left/top edge follows from it
   const place = u => { const off = (dir > 0 ? u - LEN : n - u) / n * 100; if (horiz) tr.style.left = off + '%'; else tr.style.top = off + '%'; };
@@ -160,61 +168,101 @@ export function rookTrain(bv, el, victim, from, to) {
   // a quick pull-away, then a steady run
   const V = 7.5, ACC = 260, RUN = ACC + (dist - V * ACC / 2000) / V * 1000;
   const uAt = ms => ms < ACC ? u0 + V * ms * ms / (2 * ACC) / 1000 : u0 + V * (ACC / 2 + (ms - ACC)) / 1000;
-  const SINK = 230, POP = 380;
+  const ASIDE = 250, LAND = 300;
   const [fx, fy] = bv.center(from), [tx, ty] = bv.center(to), [hx, hy] = [horiz ? dir : 0, horiz ? 0 : dir];
-  el.style.transition = 'none'; at(el, fx, fy);
+  // where it steps to: up off a rank (down from the top row), toward the middle off a file
+  const [sx, sy] = horiz ? [0, ay === 0 ? 1 : -1] : [ax < 4 ? 1 : -1, 0], OFF = horiz ? 52 : 60;
+  const rookAt = (along, side, lift) => at(el, fx + hx * along * 100 + sx * side, fy + hy * along * 100 + sy * side - lift);
+  el.style.transition = 'none'; rookAt(0, 0, 0);
+  el.style.zIndex = horiz && sy < 0 ? '' : '8';          // behind a side-view train, in front of (or beside) the others
   const body = pcb(el);
-  // 1. the rook squishes down into its square
-  body.animate([{ transform: 'none' }, { transform: 'scale(1.18,.78)', offset: .35 }, { transform: 'scale(1.35,.05)' }], { duration: SINK, easing: 'ease-in', fill: 'forwards' });
-  let hits = 0, run = null, popT = null, rumble = null;
-  const t1 = setTimeout(() => {
-    el.style.visibility = 'hidden';
+  const squish = (k, ms) => body.animate([{ transform: `scale(${1 + .2 * k},${1 - .16 * k})` }, { transform: `scale(${1 - .06 * k},${1 + .07 * k})`, offset: .55 }, { transform: 'none' }], { duration: ms, easing: 'ease-out' });
+  // 1. it hops out of the way
+  body.animate([{ transform: 'none' }, { transform: 'scale(.88,1.14)', offset: .25 }, { transform: 'scale(.96,1.04)', offset: .6 }, { transform: 'none' }], { duration: ASIDE, easing: 'ease-out' });
+  let hits = 0, run = null, rumble = null, landT = null, lastHop = 0;
+  const hopLen = (n - 1) / Math.max(1, Math.round((n - 1) / 2)), H = 30;
+  const aside = clock(ASIDE, ms => { const t = ms / ASIDE; rookAt(0, OFF * easeOut(t), 26 * Math.sin(Math.PI * t)); }, () => {
+    squish(.8, 220);
     bv.fxEl.appendChild(clip); place(u0);
     // a low rumble while it runs
     rumble = bv.el.animate([{ translate: '0 0' }, { translate: '.8px -.6px' }, { translate: '-.7px .5px' }, { translate: '.5px .7px' }, { translate: '0 0' }], { duration: 160, iterations: Math.ceil(RUN / 160) + 2, composite: 'add' });
-    // 2. the train: each body that reaches the captured piece hits it
+    // 2. the train: each body that reaches the captured piece hits it; the rook chases the tail
     run = clock(RUN, ms => {
       const u = Math.min(u1, uAt(ms)); place(u);
       while (hits < BODIES.length && u >= hitU + BODIES[hits]) {
         const first = hits === 0; hits++;
-        if (first && victim) bv.squash(victim);
+        if (first && victim) bv.fly(victim, { kick: [hx, hy], power: 2.2 });   // blown away by the train
         impact(bv, tx, ty, { power: first ? 1 : .55, dx: hx, dy: hy });
         run.hold(first ? 70 : 35);                                // hit-stop
       }
+      const along = Math.max(0, Math.min(n - 1, u - LEN - .95));
+      if (along > 0) {
+        const hop = Math.floor(along / hopLen + 1e-6);
+        if (hop > lastHop && along < n - 1) { lastHop = hop; squish(.6, 180); }   // touch down between bounds
+        rookAt(along, OFF * (1 - easeOut(Math.min(1, along / .8))), H * Math.abs(Math.sin(Math.PI * along / hopLen)));
+      }
     }, () => {
       clip.remove(); rumble && rumble.cancel();
-      // 3. the rook pops back up on the target square
-      at(el, tx, ty); el.style.visibility = '';
-      body.getAnimations().forEach(a => a.cancel());           // drop the held squish before popping back up
-      body.animate([{ transform: 'scale(1.35,.05)' }, { transform: 'scale(.86,1.18)', offset: .55 }, { transform: 'scale(1.06,.95)', offset: .8 }, { transform: 'none' }], { duration: POP, easing: 'ease-out' });
-      popT = setTimeout(stop, POP);
+      // 3. it lands on the target square
+      rookAt(n - 1, 0, 0); el.style.zIndex = '';
+      body.getAnimations().forEach(a => a.cancel());
+      squish(1.2, LAND);
+      landT = setTimeout(stop, LAND);
     });
-  }, SINK);
+  });
   let done = false;
   function stop() {
     if (done) return; done = true;
-    clearTimeout(t1); clearTimeout(popT); run && run.stop(); rumble && rumble.cancel(); clip.remove();
-    if (victim && victim.isConnected) victim.remove();
+    aside.stop(); clearTimeout(landT); run && run.stop(); rumble && rumble.cancel(); clip.remove();
+    if (victim && victim.isConnected) bv.drop(victim);
     body.getAnimations().forEach(a => a.cancel());
-    el.style.visibility = ''; el.style.transition = ''; bv.place(el, to);
+    el.style.visibility = ''; el.style.zIndex = ''; el.style.transition = ''; bv.place(el, to);
   }
-  return { stop, ms: SINK + RUN + BODIES.length * 50 + POP };
+  return { stop, ms: ASIDE + RUN + BODIES.length * 50 + LAND };
 }
 
 // ---------------------------------------------------------------- bishop capture: grappling hook
-// The bishop fires an arrow at its target with a rope tied to itself, the arrow sticks, and the bishop
-// zips along the rope onto the square, yanking the captured piece away with an impact.
+// The bishop fires a pixel-art arrow at its target with a rope tied to itself; the arrow sticks (X eyes), and the
+// bishop zips along the rope onto the square and kicks the captured piece off the board, with an impact.
+const APX = 800 / 256;   // one art pixel, in board units (the same grid as the train and the lightning)
+const AMID = -7.5;       // the art's centre, in art pixels along the arrow from its tip (the tip is at +1)
+// the arrow, drawn once at the angle it flies: a silver head, a wooden shaft and red fletching, shaded in dither
+function arrowArt(rad) {
+  const S = 24, co = Math.cos(rad), si = Math.sin(rad);
+  const C = { O: [52, 34, 22], H: [238, 241, 246], h: [146, 154, 166], W: [178, 124, 74], w: [112, 74, 40], R: [232, 76, 62], r: [148, 32, 28] };
+  const part = (lx, ly) => {
+    const a = Math.abs(ly);
+    if (lx <= 1 && lx >= -5 && a <= (1 - lx) * .62) return 'head';
+    if (a > .9 && a <= 3.4 && lx >= -17 + (a - .9) * .9 && lx <= -12 + (a - .9) * .9) return 'fletch';
+    if (lx >= -15 && lx < -4 && a <= 1) return 'shaft';
+    return null;
+  };
+  const local = (x, y) => { const dx = x + .5 - S / 2, dy = y + .5 - S / 2; return [dx * co + dy * si + AMID, -dx * si + dy * co]; };
+  const partAt = (x, y) => x < 0 || y < 0 || x >= S || y >= S ? null : part(...local(x, y));
+  const cv = document.createElement('canvas'); cv.width = S; cv.height = S;
+  const g = cv.getContext('2d'), img = g.createImageData(S, S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const p = partAt(x, y); if (!p) continue;
+    const ly = local(x, y)[1], edge = !partAt(x - 1, y) || !partAt(x + 1, y) || !partAt(x, y - 1) || !partAt(x, y + 1);
+    const t = Math.min(1, Math.max(0, (ly + 3.6) / 7.2)), dark = t > thr(x, y);   // lit from one side, dithered across
+    const c = edge && p !== 'shaft' ? 'O' : p === 'head' ? (dark ? 'h' : 'H') : p === 'fletch' ? (dark ? 'r' : 'R') : (edge || dark ? 'w' : 'W');
+    const k = (y * S + x) * 4, rgb = C[c]; img.data[k] = rgb[0]; img.data[k + 1] = rgb[1]; img.data[k + 2] = rgb[2]; img.data[k + 3] = 255;
+  }
+  g.putImageData(img, 0, 0); return { url: cv.toDataURL(), size: S * APX };
+}
+const snap = v => Math.round(v / APX) * APX;
 export function bishopGrapple(bv, el, victim, from, to) {
   const [fx, fy] = bv.center(from), [tx, ty] = bv.center(to);
   const L = Math.hypot(tx - fx, ty - fy), ux = (tx - fx) / L, uy = (ty - fy) / L, ang = Math.atan2(uy, ux) * 180 / Math.PI;
   const svg = svgLayer(bv);
   const ropeU = node('path', { stroke: '#5A3C1E', fill: 'none', 'stroke-linecap': 'round' });
   const rope = node('path', { stroke: '#C29462', fill: 'none', 'stroke-linecap': 'round' });
-  const arrow = node('g', {});
-  arrow.innerHTML = `<line x1="-34" y1="0" x2="-2" y2="0" stroke="#5A3C1E" stroke-width="5" stroke-linecap="round"/>
-    <path d="M-36-7L-28 0L-36 7L-30 7L-22 0L-30-7Z" fill="#E5483C" stroke="#8E2A22" stroke-width="1.2" stroke-linejoin="round"/>
-    <path d="M14 0L-4-9L0 0L-4 9Z" fill="#D5DAE1" stroke="#4F5763" stroke-width="2.2" stroke-linejoin="round"/>`;
+  const art = arrowArt(Math.atan2(uy, ux)), arrow = node('g', {});
+  arrow.appendChild(node('image', { href: art.url, x: -art.size / 2, y: -art.size / 2, width: art.size, height: art.size, style: 'image-rendering:pixelated' }));
   svg.append(ropeU, rope, arrow);
+  // (x, y) is 34 ahead of where the rope ties on and 14 behind the tip; the art is centred behind the tip, on the pixel grid
+  const back = 14 - (1 - AMID) * APX;
+  const aim = (x, y) => arrow.setAttribute('transform', `translate(${snap(x + ux * back).toFixed(3)} ${snap(y + uy * back).toFixed(3)})`);
   // the rope: a curve whose two bends (s1, s2, across the shot) make it whip and wave; w = thickness (thinner = stretched)
   const px = -uy, py = ux;
   const line = (x1, y1, x2, y2, s1 = 0, s2 = 0, w = 3.4) => {
@@ -234,13 +282,13 @@ export function bishopGrapple(bv, el, victim, from, to) {
     arrow.style.opacity = 1;
     if (ms < AIM + FLY) {
       const t = easeOut((ms - AIM) / FLY), x = lerp(sx, ex, t), y = lerp(sy, ey, t);
-      arrow.setAttribute('transform', `translate(${x} ${y}) rotate(${ang})`);
+      aim(x, y);
       // paying out: slack, whipping S-bends that shrink as it straightens, thinning as it stretches
       const r = (ms - AIM) / FLY, sl = (1 - r) ** .7;
       line(sx, sy, x - ux * 34, y - uy * 34, 78 * sl * Math.sin(r * 9 + .4), -58 * sl * Math.sin(r * 9 + 2.2), 4.6 - 1.7 * r); return;
     }
-    arrow.setAttribute('transform', `translate(${ex} ${ey}) rotate(${ang})`);
-    if (!stuck) { stuck = true; if (vbody) vbody.animate([{ transform: 'none' }, { transform: `translate(${ux * 5}px,${uy * 5}px) rotate(${ux >= 0 ? 7 : -7}deg)` }, { transform: 'translate(-2px,0) rotate(-3deg)' }, { transform: 'none' }], { duration: 260 }); bv.setPieceEyes(victim, 'shocked', [-ux, -uy]); }
+    aim(ex, ey);
+    if (!stuck) { stuck = true; if (vbody) vbody.animate([{ transform: 'none' }, { transform: `translate(${ux * 5}px,${uy * 5}px) rotate(${ux >= 0 ? 7 : -7}deg)` }, { transform: 'translate(-2px,0) rotate(-3deg)' }, { transform: 'none' }], { duration: 260 }); bv.setPieceEyes(victim, 'dead'); }   // hit: X eyes
     if (ms < AIM + FLY + HOLD) {   // the twang: snaps taut and vibrates out
       const s = (ms - AIM - FLY) / 1000, v = 34 * Math.exp(-s * 14) * Math.sin(s * 80);
       line(sx, sy, ex - ux * 34, ey - uy * 34, v, -v * .6, 3.1); return;
@@ -253,7 +301,7 @@ export function bishopGrapple(bv, el, victim, from, to) {
     }
     if (!yanked) {
       yanked = true; at(el, tx, ty); svg.remove();
-      if (victim) bv.pop(victim);
+      if (victim) bv.fly(victim, { kick: [ux, uy] });   // kicked off the board, over to the tray
       impact(bv, tx, ty, { power: 1, dx: ux, dy: uy }); c.hold(70);
       body.getAnimations().forEach(a => a.cancel());
       body.animate([{ transform: 'scale(1.18,.82)' }, { transform: 'scale(.94,1.06)', offset: .55 }, { transform: 'none' }], { duration: LAND - 60, easing: 'ease-out' });
@@ -262,57 +310,90 @@ export function bishopGrapple(bv, el, victim, from, to) {
   let done = false;
   function stop() {
     if (done) return; done = true; c.stop(); svg.remove();
-    if (!yanked && victim && victim.isConnected) victim.remove();
+    if (!yanked && victim && victim.isConnected) bv.drop(victim);
     body.getAnimations().forEach(a => a.cancel());
     el.style.transition = ''; bv.place(el, to);
   }
   return { stop, ms: T + 70 };
 }
 
-// ---------------------------------------------------------------- check: a yellow lightning strike, in dither
-// Drawn on the 32-per-square art grid: a pale core, a solid yellow bolt, and a dithered yellow glow that thins out.
-export function lightning(bv, from, king, delay = 0) {
-  const [x1, y1] = bv.center(from), [x2, y2] = bv.center(king);
+// ---------------------------------------------------------------- check: yellow lightning, in dither
+// First a bolt falls out of the sky (from above the board) onto the king, then the same lightning arcs from the
+// checking piece to him. Each bolt is a few long, gently bent strokes, not a zigzag, drawn on the 32-per-square
+// art grid: a pale core, a solid yellow bolt and a dithered yellow glow that thins out.
+const GRID = 256 / 800;
+// a bolt from (x1, y1) to (x2, y2): `kinks` long strokes, each bowed a little, with small turns between them
+function boltPath(x1, y1, x2, y2, kink) {
   const L = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / L, uy = (y2 - y1) / L, px = -uy, py = ux;
-  const a = 26, b = L - 24, n = Math.max(3, Math.round((b - a) / 46));
-  const pts = [[x1 + ux * a, y1 + uy * a]];
-  for (let i = 1; i < n; i++) { const d = a + (b - a) * i / n + (Math.random() - .5) * 14, o = (i % 2 ? 1 : -1) * (20 + Math.random() * 14); pts.push([x1 + ux * d + px * o, y1 + uy * d + py * o]); }
-  pts.push([x1 + ux * b, y1 + uy * b]);
-  // rasterise onto a 256×256 grid (board units / 3.125)
-  const G = 256, k = G / 800, P = pts.map(([x, y]) => [x * k, y * k]);
-  const cv = document.createElement('canvas'); cv.width = G; cv.height = G; cv.className = 'fxdither';
-  const g = cv.getContext('2d'), img = g.createImageData(G, G);
-  const segD = (x, y, [ax_, ay_], [bx_, by_]) => { const vx = bx_ - ax_, vy = by_ - ay_, t = Math.max(0, Math.min(1, ((x - ax_) * vx + (y - ay_) * vy) / (vx * vx + vy * vy))); return Math.hypot(x - ax_ - vx * t, y - ay_ - vy * t); };
-  const xs = P.map(p => p[0]), ys = P.map(p => p[1]), R = 10;
+  const n = Math.max(2, Math.min(4, Math.round(L / 150))), side = Math.random() < .5 ? 1 : -1, pts = [[x1, y1]];
+  for (let i = 1; i < n; i++) {
+    const d = L * (i + (Math.random() - .5) * .3) / n, o = side * (i % 2 ? 1 : -1) * kink * (.55 + Math.random() * .45);
+    pts.push([x1 + ux * d + px * o, y1 + uy * d + py * o]);
+  }
+  pts.push([x2, y2]);
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1], [bx, by] = pts[i], l = Math.hypot(bx - ax, by - ay), qx = -(by - ay) / l, qy = (bx - ax) / l, bow = (Math.random() - .5) * 12;
+    for (let j = 1; j <= 4; j++) { const t = j / 4, b = bow * Math.sin(Math.PI * t); out.push([ax + (bx - ax) * t + qx * b, ay + (by - ay) * t + qy * b]); }
+  }
+  return out;
+}
+// rasterise a bolt onto a canvas covering board rows top..bottom (board units; top may be above the board).
+// w scales its thickness; above `fade` (board units) it dithers away into the sky.
+function boltCanvas(bv, pts, top, bottom, w = 1, fade = null) {
+  const G = 256, H = Math.round((bottom - top) * GRID);
+  const cv = document.createElement('canvas'); cv.width = G; cv.height = H; cv.className = 'fxdither';
+  Object.assign(cv.style, { top: top / 8 + '%', height: (bottom - top) / 8 + '%' });
+  const g = cv.getContext('2d'), img = g.createImageData(G, H);
+  const P = pts.map(([x, y]) => [x * GRID, (y - top) * GRID]), R = 9 * w, core = .9 * w, bolt = 2.3 * w;
+  const segD = (x, y, [ax, ay], [bx, by]) => { const vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy))); return Math.hypot(x - ax - vx * t, y - ay - vy * t); };
+  const xs = P.map(p => p[0]), ys = P.map(p => p[1]);
   const X0 = Math.max(0, Math.floor(Math.min(...xs) - R)), X1 = Math.min(G - 1, Math.ceil(Math.max(...xs) + R));
-  const Y0 = Math.max(0, Math.floor(Math.min(...ys) - R)), Y1 = Math.min(G - 1, Math.ceil(Math.max(...ys) + R));
+  const Y0 = Math.max(0, Math.floor(Math.min(...ys) - R)), Y1 = Math.min(H - 1, Math.ceil(Math.max(...ys) + R));
+  const fy = fade == null ? -1 : (fade - top) * GRID;
   const put = (x, y, [r, gg, bb]) => { const i = (y * G + x) * 4; img.data[i] = r; img.data[i + 1] = gg; img.data[i + 2] = bb; img.data[i + 3] = 255; };
   for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) {
+    const keep = fy > 0 && y < fy ? y / fy : 1;   // up in the sky the bolt breaks up into dither
     let d = 1e9; for (let i = 1; i < P.length; i++) d = Math.min(d, segD(x + .5, y + .5, P[i - 1], P[i]));
-    if (d <= .9) put(x, y, [255, 250, 214]);                                   // pale core
-    else if (d <= 2.3) put(x, y, [255, 204, 31]);                              // the bolt
-    else if (d <= R) { const t = 1 - (d - 2.3) / (R - 2.3); if (t * t * .95 > thr(x, y)) put(x, y, t > .55 ? [255, 214, 59] : [255, 190, 20]); }   // dithered glow
+    const on = keep >= 1 || keep > thr(x, y);
+    if (d <= core) { if (on) put(x, y, [255, 250, 214]); }                       // pale core
+    else if (d <= bolt) { if (on) put(x, y, [255, 204, 31]); }                   // the bolt
+    else if (d <= R) { const t = 1 - (d - bolt) / (R - bolt); if (t * t * .95 * keep > thr(x, y)) put(x, y, t > .55 ? [255, 214, 59] : [255, 190, 20]); }   // dithered glow
   }
   g.putImageData(img, 0, 0);
   bv.fxEl.appendChild(cv);
-  // yellow dither sparks on the same grid around the king and where the bolt leaves
-  const svg = svgLayer(bv); const PX = 800 / G * 2, cells = new Set();
-  const scatter = (cx, cy, r0, r1, count) => {
+  return cv;
+}
+export function lightning(bv, from, king, delay = 0) {
+  const [x1, y1] = bv.center(from), [x2, y2] = bv.center(king);
+  const L = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / L, uy = (y2 - y1) / L;
+  const ARC = 230;   // the arc follows the sky strike after this long
+  // 1. from the sky onto the king (starting well above the board)
+  const SKY = -420, sky = boltCanvas(bv, boltPath(x2 + (Math.random() - .5) * 90, SKY, x2, y2 - 30, 20), SKY, y2 + 20, 1.25, SKY + 300);
+  // 2. the checking piece to the king
+  const arc = boltCanvas(bv, boltPath(x1 + ux * 26, y1 + uy * 26, x2 - ux * 24, y2 - uy * 24, 15), 0, 800);
+  // yellow dither sparks on the same grid around the king and where the arc leaves
+  const svg = svgLayer(bv); const PX = 800 / 256 * 2, cells = new Set();
+  const scatter = (cx, cy, r0, r1, count, at0) => {
     for (let i = 0; i < count; i++) {
       const t = Math.random() * Math.PI * 2, r = r0 + Math.random() * (r1 - r0);
       const gx = Math.round((cx + Math.cos(t) * r) / PX) * PX, gy = Math.round((cy + Math.sin(t) * r) / PX) * PX, key = gx + ',' + gy;
       if (cells.has(key)) continue; cells.add(key);
       const s = node('rect', { x: gx, y: gy, width: PX, height: PX, fill: Math.random() < .35 ? '#FFF6B8' : '#FFCC1F', opacity: 0 });
       svg.appendChild(s);
-      s.animate([{ opacity: 0 }, { opacity: 1, offset: .2 }, { opacity: 0, offset: .4 }, { opacity: 1, offset: .6 }, { opacity: 0 }], { duration: 520 + Math.random() * 380, delay: delay + 90 + Math.random() * 520, easing: 'steps(5, end)', fill: 'backwards' });
+      s.animate([{ opacity: 0 }, { opacity: 1, offset: .2 }, { opacity: 0, offset: .4 }, { opacity: 1, offset: .6 }, { opacity: 0 }], { duration: 520 + Math.random() * 380, delay: at0 + 60 + Math.random() * 480, easing: 'steps(5, end)', fill: 'backwards' });
     }
   };
-  scatter(x2, y2, 32, 70, 30); scatter(x1, y1, 26, 48, 10);
+  scatter(x2, y2, 32, 74, 34, delay); scatter(x1, y1, 26, 48, 10, delay + ARC);
   // strike, flicker, hold, fade (stepped, so it stays crisp)
-  cv.animate([{ opacity: 0 }, { opacity: 1, offset: .06 }, { opacity: .2, offset: .12 }, { opacity: 1, offset: .18 }, { opacity: .45, offset: .3 }, { opacity: 1, offset: .36 }, { opacity: 1, offset: .7 }, { opacity: 0 }], { duration: 1500, delay, fill: 'both' });
-  const hit = setTimeout(() => impact(bv, x2, y2, { power: .75, dx: ux, dy: uy }), delay + 20);   // the strike lands
-  const t = setTimeout(() => { cv.remove(); svg.remove(); }, delay + 1600);
-  return { stop: () => { clearTimeout(t); clearTimeout(hit); cv.remove(); svg.remove(); }, ms: delay + 1600 };
+  sky.animate([{ opacity: 0 }, { opacity: 1, offset: .05 }, { opacity: .15, offset: .1 }, { opacity: 1, offset: .15 }, { opacity: .4, offset: .3 }, { opacity: 1, offset: .36 }, { opacity: 1, offset: .55 }, { opacity: 0 }], { duration: 1100, delay, fill: 'both' });
+  arc.animate([{ opacity: 0 }, { opacity: 1, offset: .06 }, { opacity: .2, offset: .12 }, { opacity: 1, offset: .18 }, { opacity: .45, offset: .3 }, { opacity: 1, offset: .36 }, { opacity: 1, offset: .7 }, { opacity: 0 }], { duration: 1350, delay: delay + ARC, fill: 'both' });
+  const hit1 = setTimeout(() => impact(bv, x2, y2, { power: .9, dx: 0, dy: 1 }), delay + 20);            // the sky strike lands
+  const hit2 = setTimeout(() => impact(bv, x2, y2, { power: .55, dx: ux, dy: uy }), delay + ARC + 20);   // and the arc
+  const END = delay + ARC + 1400;
+  const clean = () => { sky.remove(); arc.remove(); svg.remove(); };
+  const t = setTimeout(clean, END);
+  return { stop: () => { clearTimeout(t); clearTimeout(hit1); clearTimeout(hit2); clean(); }, ms: END };
 }
 
 // ---------------------------------------------------------------- a pinned piece tries to break free

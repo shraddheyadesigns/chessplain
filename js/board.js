@@ -27,8 +27,9 @@ function chainSvg(x1, y1, x2, y2) {
   return `<g transform="translate(${x1} ${y1}) rotate(${ang})" filter="drop-shadow(0 2px 2px rgba(0,0,0,.3))">${links}</g>`;
 }
 export class BoardView {
-  constructor(el, { interactive = false, coords = true, onMove = null, canMove = null, mini = false } = {}) {
-    this.el = el; this.flipped = false; this.onMove = onMove; this.canMove = canMove; this.interactive = interactive;
+  // fx: play the capture and check effects even on a mini board (the homepage show does)
+  constructor(el, { interactive = false, coords = true, onMove = null, canMove = null, mini = false, fx = false } = {}) {
+    this.el = el; this.fxOn = fx; this.flipped = false; this.onMove = onMove; this.canMove = canMove; this.interactive = interactive;
     this.pieces = new Map();   // square -> svg element
     el.classList.add('board'); if (mini) el.classList.add('mini'); el._bv = this;
     el.innerHTML = `<div class="sqs"></div><div class="marks"></div><svg class="arrows" viewBox="0 0 800 800" aria-hidden="true"></svg><div class="pcs"></div><div class="fx" aria-hidden="true"></div><div class="tags" aria-hidden="true"></div><div class="cds" aria-hidden="true"></div>`;
@@ -100,13 +101,13 @@ export class BoardView {
           captured = true;
           // bishops grapple onto their capture, rooks run it over with a train; everything else just takes it
           const t = code.toLowerCase();
-          if ((t === 'b' || t === 'r') && this.fxOK()) cap = { t, el, victim }; else this.pop(victim);
+          if ((t === 'b' || t === 'r') && this.fxOK()) { cap = { t, el, victim }; this.reserveSlot(victim); } else this.fly(victim, { kick: this.dirOf(last.from, last.to), wait: 140 });
         }
         this.pieces.delete(last.from); this.pieces.delete(last.to);
         this.place(el, last.to); next.set(last.to, el);
       }
     }
-    for (const [s, el] of this.pieces) { if (next.has(s)) continue; if (want.get(s) === el.dataset.code) next.set(s, el); else if (last && !want.get(s) && s !== last.from) { this.pop(el); captured = true; } else el.remove(); }
+    for (const [s, el] of this.pieces) { if (next.has(s)) continue; if (want.get(s) === el.dataset.code) next.set(s, el); else if (last && !want.get(s) && s !== last.from) { this.fly(el, { kick: this.dirOf(last.from, last.to), wait: 140 }); captured = true; } else el.remove(); }
     for (const [s, code] of want) {
       if (next.has(s)) continue;
       const w = document.createElement('div'); w.innerHTML = pieceSvg(code);
@@ -123,18 +124,73 @@ export class BoardView {
     this._fxMs = after;
     if (sound && last) play(pos.isCheck() ? 'check' : captured ? 'capture' : 'move');
   }
-  fxOK() { return !reduceMotion() && !this.el.classList.contains('mini') && this.el.offsetParent !== null; }
+  dirOf(a, b) { const [x1, y1] = this.center(a), [x2, y2] = this.center(b); return [x2 - x1, y2 - y1]; }
+  fxOK() { return !reduceMotion() && (this.fxOn || !this.el.classList.contains('mini')) && this.el.offsetParent !== null; }
   // a new position or a flip: snap any running effect to its end
   stopFx() { for (const f of this._fx || []) f.stop(); this._fx = []; }
   setPieceEyes(el, state, look) { setEyes(el, state, look); }
-  // a piece the train ran over: flattened, then gone
-  squash(el) {
-    setEyes(el, 'dead'); el.style.zIndex = 4;
-    const b = el.querySelector('.pcb');
-    if (b) b.animate([{ transform: 'none' }, { transform: 'scale(1.45,.12)', offset: .35 }, { transform: 'scale(1.7,.04)', opacity: 0 }], { duration: 380, easing: 'ease-out', fill: 'forwards' });
-    setTimeout(() => el.remove(), 400);
+  // a captured piece: X eyes, then it's knocked off the board in a spinning arc and lands in the capturer's tray
+  // beside their avatar (the newest icon there waits, hidden, until it arrives). No tray on screen: it flies off.
+  // kick = the direction it was hit in, power = how hard (a train blows it away), wait = ms before it goes.
+  fly(el, { kick = null, power = 1, wait = 0 } = {}) {
+    const code = el.dataset.code;
+    if (!code || !this.fxOK()) { this.pop(el); return; }
+    setEyes(el, 'dead');
+    const r = el.getBoundingClientRect(), b = this.el.getBoundingClientRect();
+    const f = el.cloneNode(true); el.remove();
+    f.classList.remove('gone', 'scare', 'hop', 'ping', 'dragging');
+    Object.assign(f.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', transform: 'none', transition: 'none', zIndex: 60, pointerEvents: 'none', transformOrigin: '50% 60%' });
+    document.body.appendChild(f);
+    // wait a frame: the bars redraw right after the move, so the new icon is there to aim at (and hide)
+    requestAnimationFrame(() => {
+      const slot = el._slot || this.findSlot(code), bar = slot && slot.bar, icon = slot && slot.icon;
+      const w = r.width, cx = r.left + w / 2, cy = r.top + r.height / 2;
+      const kl = kick ? Math.hypot(kick[0], kick[1]) || 1 : 1, kx = kick ? kick[0] / kl : 0, ky = kick ? kick[1] / kl : 0;
+      let dx, dy, s1, land = null;
+      if (icon && icon.getClientRects().length) {
+        const q = icon.getBoundingClientRect(); dx = q.left + q.width / 2 - cx; dy = q.top + q.height / 2 - cy; s1 = q.width / w;
+        land = icon; icon.style.visibility = 'hidden';
+      } else {   // off the side it was hit toward (or the nearer side), falling away
+        const sx = kx ? Math.sign(kx) : cx < b.left + b.width / 2 ? -1 : 1;
+        dx = sx * (b.width * .5 + w); dy = b.height * .3; s1 = .8;
+      }
+      // a thrown arc: up and over, pushed the way it was hit; it spins and shrinks to icon size. Hit hard, it's blasted
+      // off along the hit first, spinning faster, before it curves round to the tray.
+      // (a cubic: the first handle points along the hit, the second sits above the tray so it drops in from above)
+      const c1x = kx * w * 1.6 * power, c1y = ky * w * .8 * power - w * (1 + .4 * power), c2x = dx, c2y = Math.min(0, dy) - w * 1.2;
+      const spin = (dx >= 0 ? 1 : -1) * 360 * Math.round(1 + power);
+      const N = 20, frames = [];
+      for (let i = 0; i <= N; i++) {
+        const u = i / N, v = 1 - u, x = 3 * v * v * u * c1x + 3 * v * u * u * c2x + u * u * u * dx, y = 3 * v * v * u * c1y + 3 * v * u * u * c2y + u * u * u * dy, s = 1 + (s1 - 1) * u ** 1.3;
+        const sq = Math.max(0, 1 - u / .1) * .3 * power;   // squished by the hit at the start
+        frames.push({ transform: `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${(spin * u).toFixed(1)}deg) scale(${(s * (1 + .5 * sq)).toFixed(3)},${(s * (1 - .8 * sq)).toFixed(3)})`, opacity: land || u < .7 ? 1 : 1 - (u - .7) / .3 });
+      }
+      const a = f.animate(frames, { duration: 600 + Math.min(260, Math.hypot(dx, dy) * .3) + 160 * (power - 1), delay: wait, easing: 'cubic-bezier(.25,.45,.55,1)', fill: 'both' });
+      const done = () => {
+        f.remove(); if (!land || !land.isConnected) return;
+        land.style.visibility = '';
+        land.animate([{ transform: 'scale(1.9)' }, { transform: 'scale(.8)', offset: .45 }, { transform: 'scale(1.1)', offset: .75 }, { transform: 'none' }], { duration: 380, easing: 'ease-out' });
+        const pc = land.querySelector('.pc'); if (pc) { setEyes(pc, 'dead'); setTimeout(() => pc.isConnected && setEyes(pc, 'calm'), 1100); }
+        const lead = bar.querySelector('.lead'); if (lead) lead.animate([{ transform: 'scale(1.5)' }, { transform: 'none' }], { duration: 320, easing: 'ease-out' });
+      };
+      a.onfinish = done; a.oncancel = done;
+    });
   }
-  // a captured piece: XX eyes, a little hop, then gone
+  // the newest icon of a taken piece (code = the piece taken) in the tray of whoever took it: the player bar in the
+  // same view as this board. null if there's no tray on screen.
+  findSlot(code) {
+    const side = code === code.toUpperCase() ? 'b' : 'w', root = this.el.closest('section') || document.body;
+    const bar = root.querySelector(`.pbar[data-side="${side}"]`); if (!bar || !bar.getClientRects().length) return null;
+    const icons = bar.querySelectorAll(`.caps .ci[data-t="${code.toLowerCase()}"]`);
+    return icons.length ? { bar, icon: icons[icons.length - 1] } : null;
+  }
+  // an effect cut short before its captured piece flew: just remove it, and show its tray icon
+  drop(el) { if (el._slot) el._slot.icon.style.visibility = ''; el.remove(); }
+  // a capture whose piece flies over later (after a train or a grapple): keep its tray icon hidden until it lands
+  reserveSlot(el) {
+    requestAnimationFrame(() => { if (!el.dataset.code) return; const s = this.findSlot(el.dataset.code); if (s) { s.icon.style.visibility = 'hidden'; el._slot = s; } });
+  }
+  // a captured piece, without effects: X eyes, a little hop, then gone
   pop(el) { setEyes(el, 'dead'); el.classList.add('gone'); el.style.zIndex = 4; setTimeout(() => el.remove(), 520); }
   // flip: a soft ripple from left to right. The pieces sink and fade, swap ends while hidden, then rise back.
   // `flipped` changes at once (callers rely on it); the squares, coordinates and pieces swap together in the middle.
@@ -311,14 +367,20 @@ export class BoardView {
       for (const s of this._pins) if (Math.random() < .25) this.strainAt(s);
     }, 2600);
   }
-  // pull across the pin line (toward = a direction to prefer, e.g. where you tried to drag it)
+  // it lunges toward some square it would go to if it weren't pinned, and can't (toward = the direction you tried)
   strainAt(s, toward = null) {
     if (reduceMotion()) return;
     const el = this.pieces.get(s), by = this.pinnerOf(s); if (!el || by == null) return;
-    const [x1, y1] = this.center(s), [x2, y2] = this.center(by);
-    const px = -(y2 - y1), py = x2 - x1;
-    const sign = toward ? (Math.sign(px * toward[0] + py * toward[1]) || 1) : (Math.random() < .5 ? -1 : 1);
-    strain(el, px * sign, py * sign, setEyes);
+    let v = toward;
+    if (!v) {
+      const p = this.pos, col = p.colorAt(s), pawn = p.pieceType(s) === 'p', ray = new Set(p.pinRay(col, s) || []);
+      // squares off the pin line it could otherwise reach: its own moves (a pawn: a push, or a capture)
+      const want = p.attacks(s).filter(q => !ray.has(q) && (pawn ? p.at(q) && p.colorAt(q) !== col : !(p.at(q) && p.colorAt(q) === col)));
+      if (pawn) { const q = s + (col ? 8 : -8); if (q >= 0 && q < 64 && !p.at(q) && !ray.has(q)) want.push(q); }
+      if (want.length) v = this.dirOf(s, want[Math.floor(Math.random() * want.length)]);
+      else { const [x1, y1] = this.center(s), [x2, y2] = this.center(by), k = Math.random() < .5 ? -1 : 1; v = [-(y2 - y1) * k, (x2 - x1) * k]; }
+    }
+    strain(el, v[0], v[1], setEyes);
   }
   // you tried to move a pinned piece of the side to move: it strains (toward = a square or a drag vector)
   tryPinned(s, toward = null) {

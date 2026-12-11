@@ -22,7 +22,8 @@ export function renderBar(el, { name, sub = '', kind = 'other', white, pos, cloc
   const groups = []; let g = null;
   for (const t of mine) { if (!g || g.t !== t) groups.push(g = { t, n: 0 }); g.n++; }
   // the icons show the OTHER colour's pieces (the ones taken)
-  const icons = groups.map(({ t, n }) => `<span class="cg">${Array.from({ length: n }, () => `<span class="ci">${pieceSvg(white ? t : t.toUpperCase())}</span>`).join('')}</span>`).join('');
+  const icons = groups.map(({ t, n }) => `<span class="cg">${Array.from({ length: n }, () => `<span class="ci" data-t="${t}">${pieceSvg(white ? t : t.toUpperCase())}</span>`).join('')}</span>`).join('');
+  el.dataset.side = white ? 'w' : 'b';   // the board finds the capturer's tray by this when a taken piece flies over
   const key = `${name}|${kind}|${white}|${shape}`;
   if (el.dataset.key !== key) {
     el.dataset.key = key;

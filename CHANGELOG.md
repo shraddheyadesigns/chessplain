@@ -2,6 +2,29 @@
 
 Newest first. Dates are when the change was pushed to `main`.
 
+## 2026-12-12: new capture effects, zig-zag lightning, pin tugs
+
+**Added**
+- **Queen captures: the red carpet.** A red carpet with gold trim unrolls toward the target, the roll slams into
+  the piece with an impact frame and flicks it to the tray, and the queen glides down the carpet, which rolls up
+  behind her and dithers away. On checkmate the carpet slams into the king and she stays home.
+- **Pawn captures: the slash.** The pawn dashes in and a steel crescent cuts through the piece, with sparks and an
+  impact frame, before the pawn lands.
+- **Impact frame** for the queen's and the pawn's hits: hit-stop, the board pops in contrast for a few frames, a
+  pixel flash, speed lines, a ring and glitter (gold for the queen, steel for the pawn).
+- Homepage board: a red-carpet scene and a pawn-slash scene.
+- `js/pixel.js`: a pixel canvas that effects redraw every frame, plus the bolt, slash and sparks adapted from
+  Sprite Fusion's VFX (MIT licence, notice kept in the file).
+
+**Changed**
+- **Check lightning** is now a jagged yellow bolt from the checking piece to the king, with side forks, a leader,
+  a starburst and ring at the king, sparks, and crackling arcs. It re-forms every few frames so it flickers. The
+  strike from the sky is gone.
+- **The train** now dithers out pixel by pixel across the far half of the target square (and dithers in at the
+  rook's end) instead of being cut off flat.
+- **Pinned pieces** tug only straight sideways or straight up/down: slide a little and stretch that way, strain,
+  get yanked back with a small overshoot, then try the other way. No more diagonal stretch. Applies to every piece.
+
 ## 2026-12-12: Play screen bottom bar
 
 **Changed**

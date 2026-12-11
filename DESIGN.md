@@ -67,24 +67,48 @@ sad, sleepy after ~20 plies. Strong/Max bots play on a clean board with no moods
   with a red stripe along the windows; a locomotive at each end, four cars; side view along a rank, top view
   along a file) runs only from its square to the target while the board rumbles. Every car that rolls over the
   captured piece lands an impact; the first blows it away. The rook bounds along behind the last car and lands
-  on the target as the train leaves. Nothing is held with `fill: 'forwards'`, so a cut-short capture can never
-  leave a squished rook behind.
-- **Queen and other captures**: no special animation yet, just the flight to the tray.
-- **Checkmate by a rook or bishop**: the rook's train runs into the king (he gets X eyes and stays put) and
-  the rook hops back home; a bishop fires its arrow at the king and stays on its square. Other mates keep the
-  lightning.
-- **Impact** (a plain, heavy hit; no flashes or speed lines, those didn't fit the style): a split-second
-  hit-stop, the board punches out a hair, jolts along the hit, then rumbles for a moment and settles.
-- **Check**: yellow lightning in pixel dither (pale core, yellow bolt, dithered glow). First a bolt falls from
-  the sky, above the board, onto the king (with an impact), then the same lightning arcs from the checking piece
-  to him. Bolts are a few long, gently bent strokes, not a zigzag. Yellow dither sparks; no red in it.
-- **Pins**: a pinned piece lunges, with angry eyes, toward a square it would go to if it weren't pinned (or the
-  one you tried), stretches, and snaps back. Once when the pin forms, now and then after, and when you try it.
+  on the target as the train leaves. The train is drawn on a canvas and **dithers in** over the first half
+  square (out of the rook's side) and **dithers out** over the far half of the target square, pixel by pixel in
+  the Bayer pattern, instead of being cut off flat. Nothing is held with `fill: 'forwards'`, so a cut-short
+  capture can never leave a squished rook behind.
+- **Queen captures: the red carpet.** A red carpet with gold trim and little gold diamonds unrolls from her feet
+  toward the target (straight or diagonal), gathering speed, with a roll at its front that thins as it unrolls.
+  The roll slams into the piece with an **impact frame** (see below), then flicks it off to the tray and rolls on
+  into the square. The queen glides down the carpet with a slight float, leaving gold twinkles; the carpet rolls
+  up behind her and dithers away when she arrives. The carpet is drawn under the pieces (`.fxlow`).
+- **Pawn captures: the slash.** The pawn crouches and dashes; a steel-blue crescent (with a thinner echo, a
+  glint and sparks) sweeps over the top and cuts down through the piece as the pawn closes in; an impact frame
+  in steel, the piece flies to the tray and the pawn lands on the square. The pawn stays in front of the effect.
+- **Knight and king captures**: no special animation yet, just the flight to the tray. (Knight: horse kick is
+  the chosen idea for later, see `FEEDBACK.md`.)
+- **Checkmate by a rook, bishop or queen**: the rook's train runs into the king (he gets X eyes and stays put)
+  and the rook hops back home; a bishop fires its arrow at the king and stays on its square; a queen's carpet
+  slams into the king (impact frame) and she stays home. Other mates keep the lightning.
+- **Impact** (every heavy hit): a split-second hit-stop, the board punches out a hair, jolts along the hit, then
+  rumbles for a moment and settles. No flashes or speed lines here; those didn't fit the train and arrow.
+- **Impact frame** (the queen's and the pawn's hits only, asked for on purpose): the impact above, plus the board
+  popping in contrast for a few stepped frames, and on the art grid a solid flash that shrinks, eight
+  two-pixel speed lines, an expanding dithered ring and glitter hanging in the air. Gold for the queen, steel for
+  the pawn.
+- **Check**: a jagged yellow bolt leaps from the checking piece to the king (no strike from the sky any more).
+  A thin leader feels its way across first; the strike lands with an impact, a starburst of short bolts, a ring
+  and yellow sparks; then the bolt keeps crackling (re-formed every ~45 ms, with side forks and little arcs
+  crawling round the king), flickers and dithers away. Yellow from a white core to a deep amber edge; no red or
+  blue in it.
+- **Pins**: a pinned piece tugs, with angry eyes, toward a square it would go to if it weren't pinned (or the
+  one you tried), **always straight sideways or straight up/down, never on a slant**. Each tug slides it a
+  little toward the edge of its square and stretches it that way (the far side stays put), it strains, then an
+  invisible leash yanks it back with a small overshoot and squish. A diagonal wish tries one axis, then the other,
+  then the first again (hardest); a straight wish tugs twice. Every pinned piece type does this. Once when the
+  pin forms, now and then after, and when you try it.
 - **Beginner bot only**: hovering (or touching) a scared piece faintly lights, in amber, the line to the piece
   that scares it.
-- **Homepage**: the hero board's little show includes a train capture, a knight capture with check, a bishop
-  grapple and the back-rank mate, with every effect on (`new BoardView(el, { mini: true, fx: true })`).
+- **Homepage**: the hero board's little show includes a train capture, a red-carpet queen capture, a knight
+  capture with check, a pawn slash, a bishop grapple and the back-rank mate, with every effect on (`new BoardView(el, { mini: true, fx: true })`).
 - All of these are skipped with reduced motion.
+- **Pixel canvas** (`js/pixel.js`): the lightning, carpet, slash and impact frames draw into a 256 x 256 canvas
+  (32 art pixels a square) every frame and clear it again. The bolt shape, the slash and the spark physics are
+  adapted from Sprite Fusion's VFX (MIT licence; keep the copyright notice at the top of `pixel.js`).
 
 ## Move labels
 

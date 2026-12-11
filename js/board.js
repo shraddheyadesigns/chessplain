@@ -6,7 +6,8 @@ import { badge, mateMap, cosmicSquare } from './core.js';
 const SLEEP_PLIES = 20;
 import { play } from './sound.js';
 import { sqName, parseSq } from './pos.js';
-import { rookTrain, bishopGrapple, lightning, strain, reduceMotion } from './fx.js';
+import { rookTrain, bishopGrapple, queenCarpet, pawnSlash, lightning, strain, reduceMotion } from './fx.js';
+const CAPFX = { b: bishopGrapple, r: rookTrain, q: queenCarpet, p: pawnSlash };   // captures with their own effect
 
 // the squares strictly between a and b on a rank, file or diagonal ([] if they don't share a line)
 function lineBetween(a, b) {
@@ -99,9 +100,10 @@ export class BoardView {
         const victim = this.pieces.get(last.to);
         if (victim && victim !== el) {
           captured = true;
-          // bishops grapple onto their capture, rooks run it over with a train; everything else just takes it
+          // bishops grapple onto their capture, rooks run it over with a train, queens roll out the red carpet and
+          // pawns slash; knights and kings just take it
           const t = code.toLowerCase();
-          if ((t === 'b' || t === 'r') && this.fxOK()) { cap = { t, el, victim }; this.reserveSlot(victim); } else this.fly(victim, { kick: this.dirOf(last.from, last.to), wait: 140 });
+          if (CAPFX[t] && this.fxOK()) { cap = { t, el, victim }; this.reserveSlot(victim); } else this.fly(victim, { kick: this.dirOf(last.from, last.to), wait: 140 });
         }
         this.pieces.delete(last.from); this.pieces.delete(last.to);
         this.place(el, last.to); next.set(last.to, el);
@@ -118,14 +120,15 @@ export class BoardView {
     for (const [s, el] of next) this.place(el, s);
     this.highlight(hl ? [hl.from, hl.to] : []);
     let after = 0;
-    if (cap) { const f = (cap.t === 'b' ? bishopGrapple : rookTrain)(this, cap.el, cap.victim, last.from, last.to); this._fx.push(f); after = f.ms; }
-    // check: a lightning strike from each checking piece to the king, once the move has landed. Checkmate by a rook
-    // or a bishop: instead, its train runs into the king, or it fires its arrow at him (he stays put, with X eyes).
+    if (cap) { const f = CAPFX[cap.t](this, cap.el, cap.victim, last.from, last.to); this._fx.push(f); after = f.ms; }
+    // check: lightning from each checking piece to the king, once the move has landed. Checkmate by a rook, a bishop
+    // or a queen: instead, its train runs into the king, it fires its arrow at him, or its carpet slams into him
+    // (he stays put, with X eyes).
     if (last && pos.isCheck() && this.fxOK()) {
       const k = pos.king(pos.turn), kEl = this.pieces.get(k), mate = pos.isCheckmate();
       for (const c of pos.checkers()) {
         const t = pos.pieceType(c), el = this.pieces.get(c);
-        if (mate && el && kEl && (t === 'r' || t === 'b')) this._fx.push(this.later(after ? after + 60 : 260, () => (t === 'b' ? bishopGrapple : rookTrain)(this, el, kEl, c, k, { mate: true })));
+        if (mate && el && kEl && (t === 'r' || t === 'b' || t === 'q')) this._fx.push(this.later(after ? after + 60 : 260, () => CAPFX[t](this, el, kEl, c, k, { mate: true })));
         else this._fx.push(lightning(this, c, k, after ? after - 120 : 200));
       }
     }

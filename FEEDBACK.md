@@ -54,38 +54,34 @@ sessions (mating patterns and so on) are phase two.
 ## 2. In the tank (polish of what exists, fine before launch)
 
 ### 2.1 Lightning on check
-- [ ] Much more zig-zag: a proper jagged bolt with small side forks. The bolt shape from the Sprite Fusion
+- [x] Much more zig-zag: a proper jagged bolt with small side forks. The bolt shape from the Sprite Fusion
       lightning effect (MIT, keep its copyright line) splits each line and nudges the midpoints sideways, and
       re-randomises every frame so it crackles.
-- [ ] The main strike runs **between the checking piece and the king**, not just from the sky onto the king.
-      Open question: keep a small flash on the king from above, or drop the sky strike.
-- [ ] Optional from the same effect: an impact burst on the king, and electricity crawling round the king's
-      outline on checkmate.
+- [x] The main strike runs **between the checking piece and the king**. The sky strike was dropped.
+- [x] An impact burst on the king (starburst, ring, sparks) and small arcs crawling round him.
+- [ ] Optional later: electricity crawling round the king's outline on checkmate.
 
 ### 2.2 Train ending
-- [ ] The train is cut off flat at the edge of the captured piece's square. Instead, each part dissolves as it
+- [x] The train is cut off flat at the edge of the captured piece's square. Instead, each part dissolves as it
       passes that edge: its pixels switch off in the checkered (Bayer) dither pattern until it's gone. Not
       scattering into particles, just fading out pixel by pixel.
 
 ### 2.3 Pinned piece tugs (any pinned piece)
-- [ ] Today it stretches straight toward a square it wants, often on a diagonal, so it looks pulled from two
+- [x] It used to stretch straight toward a square it wants, often on a diagonal, so it looks pulled from two
       corners and squished across the other two.
-- [ ] New version: two or three short tugs, each **purely sideways or purely up/down**. Tug right: slides a
+- [x] New version: two or three short tugs, each **purely sideways or purely up/down**. Tug right: slides a
       little toward the right edge and stretches wide, the left side staying roughly put. Then an invisible
       leash yanks it back, with a small overshoot and squish. Then it tries the other axis. If it wants to go
       up-right, it tries right, then up. Eyes look toward each tug.
 
 ## 3. Parked until after launch
 
-New capture animations (each in the pixel style of the train and arrow):
-- **Queen: red carpet** (chosen). A red carpet unrolls along her path, she glides down it, then the carpet rolls
-  the captured piece up and flicks it into the tray. Works on straight and diagonal moves.
-- **Pawn: slash.** A crescent sword-swipe with sparks, from the Sprite Fusion slash effect (MIT).
-- **Knight** (not chosen yet):
-  - *Hoof-stomp* (suggested): hoof prints along the L, a high leap, a stomp with a dithered dust ring, the
-    piece launched up and into the tray.
-  - *Horse kick*: lands beside the piece, bucks, a hind-leg kick sends it spinning to the tray.
-  - *Jousting lance*: charges with a pixel lance on the last step of the L and pokes the piece off.
+Shipped early (2026-12-12): **queen red carpet** and **pawn slash**, both with an impact frame.
+
+New capture animations still parked:
+- **Knight: horse kick** (chosen): lands beside the piece, bucks, a hind-leg kick sends it spinning to the tray.
+  Other ideas that were on the table: a hoof-stomp (hoof prints along the L, a high leap, a stomp with a dithered
+  dust ring) and a jousting lance.
 - **Resign: white flag** that waves on hover (desktop only; nothing on phones).
 
 Other features:

@@ -44,7 +44,8 @@ AI features stay off locally (no `/api/ai`); everything else works.
 | `js/pieces.js` | grain-textured piece SVGs with faces and moods |
 | `js/facts.js` | engine facts for the Why bot (its AI input and the no-AI fallback bullets) |
 | `js/teach.js` | the teaching layer: capture ledger, severity, certainty, difficulty, the lesson, Simple / Detailed |
-| `js/fx.js` | board effects: train, grappling arrow, lightning, impacts, pin strain |
+| `js/fx.js` | board effects: train, grappling arrow, red carpet, slash, lightning, impacts, pin tugs |
+| `js/pixel.js` | pixel canvas for effects, plus the bolt, slash and sparks adapted from Sprite Fusion (MIT) |
 | `js/scan.js` | photo → board (AI vision) + two-step manual fix-up |
 | `js/uci.js` | Stockfish worker wrapper |
 | `js/sound.js` | synthesized sounds + `sounds/hiss.mp3` |

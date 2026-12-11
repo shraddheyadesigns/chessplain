@@ -217,7 +217,12 @@ html[data-theme=dark] .board .sqs{box-shadow:0 14px 34px rgba(0,0,0,.45)}
 .board .fx .fxsvg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .board .fx .fxclip{position:absolute;overflow:hidden}
 .board .fx .fxtrain{position:absolute;background-size:100% 100%;image-rendering:pixelated;filter:drop-shadow(0 3px 2px rgba(80,20,10,.3))}
-.board .fx .fxbolt{filter:drop-shadow(0 0 6px rgba(255,214,60,.7))}
+.board .fx .fxdither{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+/* impact frames: a blink of black-and-white negative, speed lines, a white pop */
+.board.fxneg{filter:grayscale(1) invert(1) contrast(1.7)}
+.board .fx .fximp{overflow:hidden;border-radius:16px}
+.board .fx .fximp polygon{fill:#111}
+.board .fx .fxpop{position:absolute;inset:0;background:#fff;border-radius:16px}
 /* Beginner: hovering a scared piece shows what it's scared of, very faintly */
 .mk.fear{background:rgba(217,162,31,.17);animation:fearin .25s ease-out backwards}
 .mk.feara{background:rgba(217,162,31,.3);animation:fearin .25s ease-out backwards}

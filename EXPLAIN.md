@@ -76,6 +76,39 @@ Beginner framing: "Taking on f5: what can take back? The queen on d8."
   and rook".
 - When nothing concrete is lost, say so ("nothing is lost right away, the position gets a bit worse").
 
+## The comparison: why the better move is better (`js/compare.js`)
+
+For every move that isn't the engine's best (and isn't book), `reviewMove` calls `compareMoves`. It costs no extra
+engine time: it plays out the line already found for your move (your move plus the engine's best reply line) and
+the best move's own line, and compares them:
+
+- **The move itself**: what it does (attacks, threats, development), whether it can simply be taken, the
+  opponent's best answer and what that answer does, and the recapture.
+- **The plan**: the first useful follow-up a few moves later ("gets ready for Bd6, which attacks the knight").
+- **Where each line ends up** after about six moves: doubled, isolated and passed pawns, king safety, control of
+  d4/e4/d5/e5, undeveloped pieces in the opening, and material.
+
+It returns `why` (reasons the better move is better), `problems` (what goes wrong with yours) and `still` (what
+yours still does well, for moves that are only a little worse).
+
+## Less and More
+
+`explain()` returns `{less, more}`. **There's no recap of the move that was played**; it starts with the better
+move.
+
+- **Less**: "You should have played X." plus one verdict on the move played: "Y works too" (good), "Y is
+  playable, but weaker" (inaccuracy), "Y doesn't work: it loses a knight" or "...it allows mate in 3" (mistake or
+  blunder). Very close moves: "X was a hair better, but Y is fine too."
+- **More**: "Why X: it ..." from the comparison, then "Y: ..." with its problems (or what it still does, so it's
+  not bad, just less precise), the punishment line, and the engine's line with the swing. When the comparison
+  finds nothing concrete it says the engine's reason runs deeper and shows its line instead of making one up.
+- `personal(text, side)` turns "Black should have played" into "You should have played" (and "Black's pawns"
+  into "your pawns", and so on) when the move is the viewer's.
+- The AI prompt gets the same comparison (`compare` in the facts) and is told to lead with the better move and
+  its reason, then say whether the played move works, with no recap.
+- Explain why acts it out: the better move with a green arrow and its first reason, a couple of moves of its line,
+  then the answer that punishes the played move.
+
 ## Simple vs Detailed
 
 Chosen with the switch in the Why panel; stored as `chessplain.explain` (`teach.js` `audience()`), default Simple.
@@ -101,11 +134,12 @@ It changes the Why bot's prompt and the wording of the ledger and lesson lines e
 
 ## Where it shows
 
-- **Analysis bubble**: the first sentence of the template note; "More" adds labelled lines: Won, Offers,
-  Threatens, Sets up, Leaves, **The trade**, **Cost**, **Lesson**, and the better line.
+- **Analysis bubble**: Less (see above), with the better move's green arrow; "More" adds the reasons, then the
+  labelled lines: Won, Offers, Threatens, Sets up, Leaves, **The trade**, **Cost**, **Lesson**.
 - **Why bot**: acts the line out on the board and explains it (AI, or the fallback bullets), with Simple /
   Detailed, Think harder, follow-up questions and "What the engine found".
-- **Play coach**: the first sentence of the same note after each of your moves.
+- **Play coach**: the Less line after each of your moves, and while you think, a hint that nudges without
+  giving the move (the piece it means hops every ~10 s).
 
 ## Adding a new lesson or motif
 

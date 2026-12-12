@@ -1,5 +1,6 @@
 // Port of engine v0 (engine.py). Same facts, same labels, same explanation text.
 import { Pos, Move, VAL, NAME, sqName, parseSq, pyRound, fix0 } from './pos.js';
+import { compareMoves } from './compare.js';
 
 export const SIDE = c => (c ? 'White' : 'Black');
 const VAL_BY_NAME = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 100 };
@@ -304,7 +305,10 @@ export async function reviewMove(eng, book, board, move, prev, prev2 = null) {
     if (rec.label === 'brilliant' && !rec.if_taken) rec.label = isBest ? 'best' : 'excellent';
   }
   rec.eyes = eyes(after, rec);
-  rec.explain = explain(rec, you, opp);
+  // your move next to the engine's: the "why" behind "X was better" (compare.js, no extra engine time)
+  if (!isBest && replyLines && label !== 'book') { try { rec.compare = compareMoves(board, move, [move, ...replyLines[0].pv], best.move, best.pv); } catch (e) { console.error(e); } }
+  const ex = explain(rec, you, opp);
+  rec.explain = ex.text; rec.less = ex.less; rec.more = ex.more;
   return rec;
 }
 
@@ -323,68 +327,97 @@ export function eyes(after, r) {
 }
 
 // ---------------------------------------------------------------- the explanation (template v0)
+// Returns { less, more, text }: `less` is the short verdict (the bubble), `more` the reasons behind "More", `text`
+// both together. For a move that wasn't the engine's choice: what should have been played and why, then whether
+// the move played still works and why not (EXPLAIN.md). No recap of the moves themselves.
 export function explain(r, you, opp) {
+  const out = s => { const t = typeof s === 'string' ? s : s.join(' '); return { less: t, more: [], text: t }; };
   const L = r.label, p = r.punish, b = r.better, played = r.played;
-  const drop = `${fix0(r.win_before)}% to ${fix0(r.win_after)}%`;
   const cap = s => /^[a-h](?:[1-8]|x)/.test(s) ? s : s[0].toUpperCase() + s.slice(1);
   const does = d => join(d.phrases);
-  if (L === 'book') return 'A known opening move.';
-  if (played.mate) return 'Checkmate.';
+  if (L === 'book') return out('A known opening move.');
+  if (played.mate) return out('Checkmate.');
   if (r.mate_flag && p) {
     const mf = r.mate_flag, how = mf.n === 1 ? `${p.reply.san} is mate right away` : `${opp} has mate in ${mf.n}, starting with ${p.reply.san}`;
-    if (mf.kind === 'unavoidable') return `Checkmate is now unavoidable: ${how}. ${cap(b.move.san)} was the way to stay in the game.`;
-    return `It speeds up the mate: ${how}. ${cap(b.move.san)} holds out longer (mate in ${mf.could} instead).`;
+    if (mf.kind === 'unavoidable') return out(`Checkmate is now unavoidable: ${how}. ${cap(b.move.san)} was the way to stay in the game.`);
+    return out(`It speeds up the mate: ${how}. ${cap(b.move.san)} holds out longer (mate in ${mf.could} instead).`);
   }
   if (['inaccuracy', 'mistake', 'blunder', 'miss', 'good'].includes(L)) {
-    const out = [];
-    if (L === 'miss') out.push(r.missed_win ? `${you} was winning (${fix0(r.win_before)}%), and this lets it slip to about a draw.` : `${opp} had just slipped and there was a way to punish it.`);
-    const bm = b.move, bSwing = swingPhrase(b.outcome, you), pNet = p ? p.outcome.net : 0;
+    const c = r.compare, bm = b.move, pNet = p ? p.outcome.net : 0, sw = p ? swingPhrase(p.outcome, you) : null;
     const missedWin = b.mate_in || (b.outcome.net >= 1 && b.outcome.net > pNet);
-    if (p && p.mate_in) out.push(`It allows a forced mate in ${p.mate_in}, starting with ${p.reply.san}.`);
-    else if (p && (pNet <= -1 || (L !== 'good' && p.reply.phrases.length && !missedWin))) {
-      let s = `${opp} can answer ${p.reply.san}`;
-      s += p.reply.phrases.length ? `, which ${does(p.reply)}.` : '.';
-      out.push(s);
-      if (p.if_runs && p.if_runs.then.phrases.length) { const ir = p.if_runs; out.push(`If the ${ir.piece} moves away (${ir.run}), ${ir.then.san} ${does(ir.then)}.`); }
-      else if (p.followup && p.followup.phrases.length && pNet <= -1) out.push(`Next comes ${p.followup.san}, which ${does(p.followup)}.`);
-      const sw = swingPhrase(p.outcome, you);
-      if (sw && pNet <= -1) out.push(`In the engine's line (${p.line}) ${sw}.`);
-      else if ((r.eval_after === '+0.00' || r.eval_after === '-0.00') && r.win_before >= 70) out.push(`That line (${p.line}) is a forced draw, so the win is gone.`);
+    // the verdict: what should have been played, and whether the move played still works
+    let less;
+    const should = `${you} should have played ${bm.san}.`;
+    if (L === 'miss') less = (r.missed_win ? `${you} was winning (${fix0(r.win_before)}%), and this lets it slip to about a draw. ` : `${opp} had just slipped and there was a way to punish it. `) + should;
+    else if (L === 'good' && r.loss < 3) less = `${cap(bm.san)} was a hair better, but ${r.san} is fine too.`;
+    else if (L === 'good') less = `${should} ${r.san} works too.`;
+    else if (L === 'inaccuracy') less = `${should} ${r.san} is playable, but weaker.`;
+    else {
+      const why = p && p.mate_in ? `it allows mate in ${p.mate_in}` : pNet <= -1 && sw ? sw.replace(new RegExp(`^${you} `), 'it ') : '';
+      less = `${should} ${r.san} doesn't work${L === 'mistake' && !why ? ' well' : ''}${why ? `: ${why}` : ''}.`;
     }
-    if (b.mate_in) out.push(`${bm.san} was a forced mate in ${b.mate_in}.`);
-    else if (missedWin) { let s = `${cap(bm.san)} was there instead`; s += bm.phrases.length ? `: it ${does(bm)}` : ''; out.push(s + `. In that line (${b.line}) ${bSwing}.`); }
-    else if (L === 'good') out.push(bm.phrases.length ? `${cap(bm.san)} was a touch better: it ${does(bm)}.` : `${cap(bm.san)} was a touch better.`);
-    // never "better" without the next moves that show it (the bubble strips the brackets; "More" and Why keep them)
-    else if (bm.phrases.length) out.push(`Better was ${bm.san}, which ${does(bm)} (${firstMoves(b.line, 3)}).`);
-    else out.push(`Better was ${bm.san} (${firstMoves(b.line, 3)}).`);
-    if (!(p && (p.mate_in || pNet <= -1)) && !missedWin) out.push(`Nothing is lost on the spot; ${you}'s winning chance goes from ${drop}.`);
-    return out.join(' ');
+    const more = [];
+    // why the better move
+    if (b.mate_in) more.push(`Why ${bm.san}: it's a forced mate in ${b.mate_in} (${firstMoves(b.line, 4)}).`);
+    else if (c && c.why.length) more.push(`Why ${bm.san}: it ${join(c.why.slice(0, 3))}.`);
+    else if (bm.phrases.length) more.push(`Why ${bm.san}: it ${does(bm)}.`);
+    else more.push(`Why ${bm.san}: the engine's reason runs deeper than one move. Its line: ${firstMoves(b.line, 4)}.`);
+    if (missedWin && !b.mate_in && !(c && c.why.some(x => /^wins /.test(x)))) { const bs = swingPhrase(b.outcome, you); if (bs) more.push(`In that line ${bs}.`); }
+    // what's wrong with the move played (or what it still does)
+    if (p && p.mate_in) more.push(`${r.san}: it allows a forced mate in ${p.mate_in}, starting with ${p.reply.san}.`);
+    else if (c && c.problems.length) more.push(`${r.san}: ${c.problems.slice(0, 2).join('; ')}.`);
+    else if (p && p.reply.phrases.length && L !== 'good') more.push(`${r.san}: ${opp} answers ${p.reply.san}, which ${does(p.reply)}.`);
+    else if (c && c.still.length) more.push(`${r.san} still ${join(c.still.slice(0, 2))}, so it's not bad, just less precise.`);
+    // the punishment, for real slips: the follow-up and what it wins
+    if (p && !p.mate_in && pNet <= -1 && L !== 'good') {
+      if (p.if_runs && p.if_runs.then.phrases.length) { const ir = p.if_runs; more.push(`If the ${ir.piece} moves away (${ir.run}), ${ir.then.san} ${does(ir.then)}.`); }
+      else if (p.followup && p.followup.phrases.length) more.push(`Next comes ${p.followup.san}, which ${does(p.followup)}.`);
+      if (sw && !(c && c.problems.some(x => x.includes(' loses ')))) more.push(`In the engine's line (${p.line}) ${sw}.`);
+    } else if (p && (r.eval_after === '+0.00' || r.eval_after === '-0.00') && r.win_before >= 70) more.push(`That line (${p.line}) is a forced draw, so the win is gone.`);
+    return { less, more, text: [less, ...more].join(' ') };
   }
-  const out = [];
+  const o = [];
   if (L === 'brilliant') {
     const hs = r.hanging.filter(h => h.piece !== 'pawn');
     const top = hs.reduce((a, x) => (x.value > a.value ? x : a), hs[0]);
     // a brilliant move offers something on purpose: say what, then why it's still fine if they take it
-    out.push(`😮 It leaves the ${top.piece} on ${top.square} hanging, on purpose.`);
+    o.push(`😮 It leaves the ${top.piece} on ${top.square} hanging, on purpose.`);
     const t = r.if_taken;
     if (t) {
       const ans = t.answer.san + (t.answer.phrases.length ? `, which ${does(t.answer)}` : '');
-      if (t.mate_in) out.push(`If ${opp} takes it with ${t.take}, ${you} plays ${ans}, and it's forced mate in ${t.mate_in}.`);
+      if (t.mate_in) o.push(`If ${opp} takes it with ${t.take}, ${you} plays ${ans}, and it's forced mate in ${t.mate_in}.`);
       else {
         const sw = swingPhrase(t.outcome, you);
-        out.push(`If ${opp} takes it with ${t.take}, ${you} plays ${ans}.`);
+        o.push(`If ${opp} takes it with ${t.take}, ${you} plays ${ans}.`);
         const short = t.line.split(' ').filter(x => !/^\d+\.+$/.test(x)).slice(0, 4).join(' ');
-        out.push(sw && t.outcome.net >= 0 ? `Play it out: ${short}… ${cap(sw)}, so the ${top.piece} wasn't really lost.` : `After ${short}… ${you} is a bit down on material but still has a ${fix0(t.win)}% winning chance, thanks to the attack.`);
+        o.push(sw && t.outcome.net >= 0 ? `Play it out: ${short}… ${cap(sw)}, so the ${top.piece} wasn't really lost.` : `After ${short}… ${you} is a bit down on material but still has a ${fix0(t.win)}% winning chance, thanks to the attack.`);
       }
     }
   }
-  if (L === 'great') out.push(`The one move that works: the second-best move is ${fix0(r.gap_to_second)} points worse.`);
-  if (played.phrases.length) out.push(cap(does(played)) + '.');
-  if (!out.length) out.push({ best: "The engine's top choice.", excellent: 'Almost as good as the top choice.' }[L] || '');
-  return out.filter(Boolean).join(' ');
+  if (L === 'great') o.push(`The one move that works: the second-best move is ${fix0(r.gap_to_second)} points worse.`);
+  if (played.phrases.length) o.push(cap(does(played)) + '.');
+  if (!o.length) o.push({ best: "The engine's top choice.", excellent: 'Almost as good as the top choice.' }[L] || '');
+  // nearly as good as the engine's move: name that one too, and what it does (no "should have" for a hair's difference)
+  if (L === 'excellent' && r.compare && r.compare.why.length) o.push(`${cap(b.move.san)} was about as good: it ${join(r.compare.why.slice(0, 2))}.`);
+  const t = o.filter(Boolean);
+  return { less: t[0] || '', more: t.slice(1), text: t.join(' ') };
+}
+// "Black should have played c5" -> "You should have played c5" when it's the viewer's own move
+export function personal(text, side) {
+  if (!text) return text;
+  return text.replace(new RegExp(`\\b${side} should have played`, 'g'), 'You should have played')
+    .replace(new RegExp(`\\b${side} was winning`, 'g'), 'You were winning')
+    .replace(new RegExp(`\\b${side} is left with`, 'g'), "you're left with")
+    .replace(new RegExp(`\\b${side} ends up with`, 'g'), 'you end up with')
+    .replace(new RegExp(`\\b${side}'s pawns`, 'g'), 'your pawns')
+    .replace(new RegExp(`\\b${side}'s king`, 'g'), 'your king')
+    .replace(new RegExp(`\\b${side}'s pieces`, 'g'), 'your pieces')
+    .replace(new RegExp(`\\b${side} loses`, 'g'), 'you lose')
+    .replace(new RegExp(`\\bif ${side} had done nothing`, 'g'), 'if you had done nothing')
+    .replace(new RegExp(`\\bgets ${side} a`, 'g'), 'gets you a')
+    .replace(new RegExp(`\\bgives ${side} more`, 'g'), 'gives you more');
 }
 
-// ---------------------------------------------------------------- PGN
 export function parsePgn(text) {
   const games = [];
   const chunks = text.replace(/\r/g, '').split(/\n\s*\n(?=\[)/);
@@ -392,12 +425,16 @@ export function parsePgn(text) {
     const headers = {};
     for (const m of ch.matchAll(/^\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]\s*$/gm)) headers[m[1]] = m[2];
     let body = ch.replace(/^\[.*\]\s*$/gm, '');
-    body = body.replace(/\{[^}]*\}/g, ' ').replace(/;[^\n]*/g, ' ');
+    // comments: keep the move times ([%emt] = time spent, [%clk] = clock left) as ⟨e7⟩ / ⟨c291⟩ tokens, drop the rest
+    const secs = t => t.split(':').reduce((a, x) => a * 60 + parseFloat(x), 0);
+    body = body.replace(/\{[^}]*\}/g, c => { const e = c.match(/\[%emt\s+([\d:.]+)\]/), k = c.match(/\[%clk\s+([\d:.]+)\]/); return e ? ` ⟨e${secs(e[1])}⟩ ` : k ? ` ⟨c${secs(k[1])}⟩ ` : ' '; }).replace(/;[^\n]*/g, ' ');
     let depth = 0, flat = '';
     for (const c of body) { if (c === '(') depth++; else if (c === ')') depth--; else if (!depth) flat += c; }
     const toks = flat.replace(/\d+\.(\.\.)?/g, ' ').split(/\s+/).filter(Boolean);
-    const pos = new Pos(headers.FEN || undefined), moves = [], nags = [];
+    const pos = new Pos(headers.FEN || undefined), moves = [], nags = [], emt = [], clk = [];
     for (const t of toks) {
+      const tm = t.match(/^⟨([ec])([\d.]+)⟩$/);
+      if (tm) { if (moves.length) (tm[1] === 'e' ? emt : clk)[moves.length - 1] = +tm[2]; continue; }
       if (/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t)) break;
       if (/^\$\d+$/.test(t)) { if (moves.length) nags[moves.length - 1] = +t.slice(1); continue; }
       const sfx = (t.match(/[!?]+$/) || [''])[0];
@@ -405,7 +442,14 @@ export function parsePgn(text) {
       if (sfx) nags[moves.length] = { '!': 1, '?': 2, '!!': 3, '??': 4, '?!': 6 }[sfx] || 0;
       moves.push(m); pos._push(m);
     }
-    if (moves.length) games.push({ headers, moves, nags, startFen: headers.FEN || null });
+    // time per move: given directly, or worked out from the clock (the side's previous clock, plus any increment)
+    let times = null;
+    if (emt.some(x => x != null)) times = moves.map((_, i) => emt[i] ?? null);
+    else if (clk.some(x => x != null)) {
+      const tc = (headers.TimeControl || '').match(/^(\d+)(?:\+(\d+))?$/), base = tc ? +tc[1] : null, inc = tc && tc[2] ? +tc[2] : 0;
+      times = moves.map((_, i) => { const before = i >= 2 ? clk[i - 2] : base; return before != null && clk[i] != null ? Math.max(0, before - clk[i] + inc) : null; });
+    }
+    if (moves.length) games.push({ headers, moves, nags, times, startFen: headers.FEN || null });
   }
   return games;
 }

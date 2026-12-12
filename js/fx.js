@@ -1,8 +1,9 @@
-// Board effects: the bishop's grappling hook, the rook's train, the queen's red carpet, the pawn's slash, impact
-// frames, the check lightning and a pinned piece straining. Everything works in board units (a square is 100, the
+// Board effects: the bishop's grappling hook, the rook's train, the queen's red carpet, the pawn's slash, the knight's
+// kick, promotion sparkles, impact frames, the check lightning and a pinned piece straining. Everything works in board units (a square is 100, the
 // board 800) and cleans up after itself; each effect returns a stop() that snaps the board to its final state, so a
 // new move never waits for an old one. The pixel canvas, the bolt and the slash live in pixel.js.
 
+import { play } from './sound.js';
 import { Pix, U, ART, bayer, rgb, hex, clamp, bolt, strokeBolt, drawBolt, Sparks, VOLT, slash, STEEL, sparkle } from './pixel.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -337,67 +338,76 @@ export function bishopGrapple(bv, el, victim, from, to, { mate = false } = {}) {
   return { stop, ms: T + 70 };
 }
 
-// ---------------------------------------------------------------- check: yellow lightning between the pieces
-// A jagged yellow bolt leaps from the checking piece to the king: a leader crackles across first, the strike lands
-// with an impact (a starburst, a ring, sparks), then the bolt keeps crackling, re-forming every couple of frames
-// with little side arcs, flickers and dithers away. Drawn on the 32-per-square art grid.
+// ---------------------------------------------------------------- check: yellow lightning, square to square
+// The checking piece's square and the king's square light up with crackling yellow electricity, and a jagged bolt
+// joins them edge to edge, so it reads as one shape: lit square, bolt, lit square, no gaps. It all sits UNDER the
+// pieces (they stay fully visible on their glowing squares). A leader feels its way across first, the strike lands
+// with a flash of both squares and an impact, the bolt keeps crackling and re-forming, then everything dithers away
+// and the king's red check square shows again. Drawn on the 32-per-square art grid.
 export function lightning(bv, from, king, delay = 0) {
   const [x1, y1] = bv.center(from), [x2, y2] = bv.center(king);
-  const L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L;
-  const ax = (x1 + ux * 24) * U, ay = (y1 + uy * 24) * U, kx = (x2 - ux * 6) * U, ky = (y2 - uy * 6) * U;
-  const LEAD = 110, END = 1450, OFF = 1020;   // ms: the leader, the whole effect, when the bolt stops crackling
-  let pix = null, c = null, last = -1e9, b = null, star = [], starAt = -1, struck = false;
+  const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
+  // where the line between the centres leaves each square (a square is 100 board units, so its half is 50)
+  const edge = 50 / Math.max(Math.abs(dx), Math.abs(dy)) - 3 / L;   // a hair inside, so the bolt and the square fuse
+  const ax = (x1 + dx * edge) * U, ay = (y1 + dy * edge) * U, kx = (x2 - dx * edge) * U, ky = (y2 - dy * edge) * U;
+  const sq = s => { const [x, y] = bv.xy(s); return [x * 32, y * 32]; };
+  const SQS = [sq(from), sq(king)];
+  const LEAD = 110, END = 1450, OFF = 1020, FADE = 300;   // ms: the leader, the whole effect, when the crackling stops, the fade
+  let pix = null, c = null, last = -1e9, b = null, struck = false, frame = 0;
   const sparks = new Sparks(), crawls = [];
   const level = ms => {   // brightness: a strobe as it lands, then a flicker, then out
     const t = ms - LEAD; if (t < 0) return 0;
     const f = t < 120 ? (Math.floor(t / 17) % 3 === 1 ? .55 : 1) : .8 + .2 * Math.sin(t * .061) * Math.sin(t * .023);
     return ms < OFF ? f : f * clamp(1 - (ms - OFF) / 180);
   };
+  // one lit square: a shimmering electric fill, brighter toward the edges, with a white-hot rim
+  const litSquare = ([sx, sy], k, fade, h) => {
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+      const X = sx + x, Y = sy + y;
+      if (fade < 1 && !(fade > bayer(X, Y))) continue;
+      const e = Math.min(x, y, 31 - x, 31 - y);   // distance to the square's edge
+      if (h >= 0 && h < 60) { pix.set(X, Y, e < 2 ? VOLT[0] : (h < 30 ? VOLT[0] : VOLT[1])); continue; }   // the strike's flash
+      // like the bolt itself: a deep amber edge, a white-hot rim, a saturated yellow body with brighter streaks
+      if (e < 1) { pix.set(X, Y, VOLT[5]); continue; }
+      if (e < 2) { pix.set(X, Y, k > .45 ? VOLT[0] : VOLT[2]); continue; }
+      const wave = .5 + .5 * Math.sin(x * .55 + y * .35 + frame * .9) * Math.sin(y * .5 - x * .2 + frame * .6);
+      const v = clamp(.2 + .6 * wave * k + (e < 5 ? (5 - e) * .09 : 0));
+      const i = 4.3 - v * 2.6, lo = Math.floor(i), f = i - lo;   // dither between neighbouring yellows
+      pix.set(X, Y, VOLT[clamp(f > bayer(X, Y) ? lo + 1 : lo, 1, 5)]);
+    }
+  };
   const start = setTimeout(() => {
-    pix = new Pix(bv.fxEl);
+    pix = new Pix(bv.el, bv.pcs, 'fxlow');
     let prev = 0;
     c = clock(END, ms => {
-      const dt = Math.min(.05, (ms - prev) / 1000); prev = ms;
-      const k = level(ms);
+      const dt = Math.min(.05, (ms - prev) / 1000); prev = ms; frame = Math.floor(ms / 33);
+      const k = level(ms), h = ms - LEAD;
       if (ms >= LEAD && !struck) {   // the strike lands
         struck = true;
         impact(bv, x2, y2, { power: .85, dx: ux, dy: uy });
-        sparks.burst(kx, ky, 26, { speed: [60, 190], up: 40, life: [.2, .55], cols: [VOLT[0], VOLT[2], VOLT[4], VOLT[5]] });
-        sparks.burst(ax, ay, 8, { speed: [40, 110], up: 20, life: [.15, .35], cols: [VOLT[0], VOLT[2], VOLT[4], VOLT[5]] });
+        sparks.burst(x2 * U, y2 * U, 26, { speed: [70, 200], up: 40, life: [.2, .55], cols: [VOLT[0], VOLT[2], VOLT[4], VOLT[5]] });
+        sparks.burst(x1 * U, y1 * U, 10, { speed: [40, 120], up: 20, life: [.15, .35], cols: [VOLT[0], VOLT[2], VOLT[4], VOLT[5]] });
       }
       if (k > 0 && ms - last > 45) { last = ms; b = bolt(ax, ay, kx, ky, .2, .5); }   // re-form: it crackles
-      // the starburst at the king for the first 300 ms after the hit
-      const h = ms - LEAD;
-      if (h >= 0 && h < 300 && Math.floor(h / 33) !== starAt) {
-        starAt = Math.floor(h / 33);
-        const len = h < 70 ? outBackT(h / 70) : 1 - (h - 70) / 300;
-        star = [];
-        for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2 + Math.random() * .5, l = (9 + 8 * Math.random()) * Math.max(.15, len); star.push(bolt(kx, ky, kx + Math.cos(a) * l, ky + Math.sin(a) * l, .28, .4)); }
-      }
-      if (k > .3 && Math.random() < .35) {   // small arcs crawling round the king
-        const a = Math.random() * Math.PI * 2, d = 5 + Math.random() * 7, a2 = a + (Math.random() - .5) * 2.4, l = 4 + Math.random() * 5;
-        const sx = kx + Math.cos(a) * d, sy = ky + Math.sin(a) * d;
-        crawls.push({ b: bolt(sx, sy, sx + Math.cos(a2) * l, sy + Math.sin(a2) * l, .4, .2), t: ms });
+      if (k > .3 && Math.random() < .45) {   // small arcs running along the squares' edges
+        const [sx, sy] = SQS[Math.random() < .65 ? 1 : 0], side = Math.floor(Math.random() * 4), p = Math.random() * 28 + 2;
+        const [ex, ey] = [[sx + p, sy], [sx + 31, sy + p], [sx + p, sy + 31], [sx, sy + p]][side];
+        const l = 5 + Math.random() * 6, a = side % 2 ? Math.PI / 2 : 0;
+        crawls.push({ b: bolt(ex, ey, ex + Math.cos(a) * l, ey + Math.sin(a) * l, .45, .2), t: ms });
       }
       for (let i = crawls.length - 1; i >= 0; i--) if (ms - crawls[i].t > 70) crawls.splice(i, 1);
       sparks.update(dt);
       // draw
       pix.clear();
-      if (ms < LEAD) {   // the leader: a thin line feeling its way across, in steps
+      const fade = ms < OFF + 120 ? 1 : clamp(1 - (ms - OFF - 120) / FADE);
+      if (ms < LEAD) {   // the leader: the squares glow faintly, a thin line feels its way across in steps
+        for (const q of SQS) litSquare(q, .15, ms / LEAD * .6, -1);
         const lb = b || (b = bolt(ax, ay, kx, ky, .2, .3)), reach = Math.floor(ms / LEAD * 7) / 7, P = lb.paths[0].pts, upto = Math.max(2, Math.ceil(P.length * reach));
         for (let i = 0; i < upto - 1; i++) pix.line(P[i][0], P[i][1], P[i + 1][0], P[i + 1][1], VOLT[3]);
-        pix.disc(ax, ay, 2, VOLT[2]);
-      } else if (k > 0) {
-        strokeBolt(pix, b, k);
-        if (h < 50) { pix.disc(kx, ky, 9 - h / 8, VOLT[3]); pix.disc(kx, ky, 7 - h / 8, VOLT[1]); pix.disc(kx, ky, 5 - h / 10, VOLT[0]); }
-        if (h < 320) { const t = h / 320; pix.ring(kx, ky, 3 + 15 * (1 - (1 - t) ** 3), Math.max(1, 3 * (1 - t)), t < .4 ? VOLT[1] : VOLT[3], 1.2 - t); }
-        if (h < 300) for (const s of star) drawBolt(pix, s, 1 - h / 360);
-        const r = (2 + Math.sin(ms * .05)) * k;   // where it touches: a hot spot at each end
-        pix.disc(kx, ky, r + 1.2, VOLT[5]); pix.disc(kx, ky, r + .5, VOLT[2]); pix.disc(kx, ky, r * .6, VOLT[0]);
-        pix.disc(ax, ay, r * .8 + 1, VOLT[3]); pix.disc(ax, ay, r * .6, VOLT[0]);
-      } else if (b) {   // after: the bolt's ghost dithers away
-        const g = 1 - (ms - OFF - 180) / 260;
-        if (g > 0) for (const p of b.paths) if (p.w >= 1) for (const [x, y] of p.pts) pix.dot(x, y, VOLT[5], g * .7);
+      } else {
+        if (fade > 0) for (const q of SQS) litSquare(q, Math.max(k, .35), fade, h);
+        if (k > 0) strokeBolt(pix, b, k);
+        else if (b && fade > 0) for (const p of b.paths) if (p.w >= 1) for (const [x, y] of p.pts) pix.dot(x, y, VOLT[4], fade * .8);   // the bolt's ghost dithers away with the squares
       }
       for (const cr of crawls) drawBolt(pix, cr.b, 1 - (ms - cr.t) / 90);
       sparks.draw(pix);
@@ -594,14 +604,14 @@ export function pawnSlash(bv, el, victim, from, to) {
       if (!sl) {   // the blade sweeps through the piece as the pawn sets off
         // the arc sweeps over the top and down the front (the side the pawn is heading), so centre it back toward
         // the pawn: its front edge then cuts through the piece
-        const F = ux >= 0 ? 1 : -1, R = 26;
-        sl = slash({ x: tx * U - F * R * .78, y: ty * U - 1, radius: R, width: 9, squash: .62, facing: F, sparks: 14 });
+        const F = ux >= 0 ? 1 : -1, R = 20;   // about a quarter smaller than it was, so it stays pawn-sized
+        sl = slash({ x: tx * U - F * R * .78, y: ty * U - 1, radius: R, width: 7, squash: .62, facing: F, sparks: 11 });
         body.getAnimations().forEach(a => a.cancel());
         body.style.transform = `scale(${1 + .14 * Math.abs(ux) - .06 * Math.abs(uy)},${1 + .14 * Math.abs(uy) - .06 * Math.abs(ux)})`;   // stretched along the dash
       }
       if (t >= HITAT && !hit) {
         hit = true;
-        hitF = impactFrame(bv, p, tx * U, ty * U, { power: .7, dx: ux, dy: uy, cols: [hex('#ffffff'), ...STEEL.slice(1, 5)] });
+        hitF = impactFrame(bv, p, tx * U, ty * U, { power: .56, dx: ux, dy: uy, cols: [hex('#ffffff'), ...STEEL.slice(1, 5)] });
         c.hold(60);
         if (victim) bv.fly(victim, { kick: [ux, uy], power: 1.35 });
       }
@@ -622,4 +632,137 @@ export function pawnSlash(bv, el, victim, from, to) {
     el.style.transition = ''; el.style.zIndex = ''; bv.place(el, to);
   }
   return { stop, ms: T + 60 };
+}
+
+// ---------------------------------------------------------------- knight capture: the horse kick
+// The knight gallops up beside its target (bouncing, with the gallop clip), skids to a stop, turns its back on it,
+// rears up and kicks it off the board with its hind legs: an impact frame, a puff of dust and the neigh. Then it
+// turns round and hops into the empty square. The knight always kicks sideways, so it stops level with the target.
+// The knight's art faces right, so its rear is on the left: to kick something on its right it faces left.
+const DUST = ['#fff6e2', '#e9d3a8', '#c9a774', '#9a7444'].map(hex);
+const KICKC = ['#ffffff', '#fff4d6', '#f3d28c', '#d9a24f', '#9a6a2c'].map(hex);
+export function knightKick(bv, el, victim, from, to, { sound = false } = {}) {
+  const [fx, fy] = bv.center(from), [tx, ty] = bv.center(to);
+  const F = tx >= fx ? 1 : -1;                       // the side the target is on
+  const sx = tx - F * 66, sy = ty;                   // where it stops: level with the target, its back to it
+  const run = sign => `scale(${sign},1)`;            // facing: 1 = right (as drawn), -1 = left
+  const go = F, back = -F;                           // faces the target while running, away from it to kick
+  const p = new Pix(bv.fxEl), sparks = new Sparks();
+  const APP = 420, TURN = 110, COCK = 150, KICK = 70, REC = 220, HOP = 300, T = APP + TURN + COCK + KICK + REC + HOP;
+  el.style.transition = 'none'; at(el, fx, fy); el.style.zIndex = '8';
+  const body = pcb(el); body.getAnimations().forEach(a => a.cancel());
+  if (victim) bv.setPieceEyes(victim, 'nervous', [-F, 0]);
+  if (sound) play('gallop');
+  let hitF = null, kicked = false, skid = false, landed = false, prev = 0;
+  const pose = (face, rot = 0, ax = 1, ay = 1, dx = 0) => { body.style.transform = `translate(${dx}%,0) rotate(${rot}deg) scale(${face * ax},${ay})`; };
+  const c = clock(T, ms => {
+    const now = performance.now(), dt = Math.min(.05, (ms - prev) / 1000); prev = ms;
+    let m = ms;
+    if (m < APP) {   // the gallop: two big bounces, rocking forward and back
+      const t = m / APP, e = t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2, b = Math.abs(Math.sin(Math.PI * 2 * t));
+      at(el, fx + (sx - fx) * e, fy + (sy - fy) * e - 13 * b);
+      pose(go, go * 9 * Math.sin(Math.PI * 4 * t), 1 + .06 * (1 - b), 1 - .06 * (1 - b));
+      return draw(now, dt);
+    }
+    m -= APP;
+    if (!skid) {   // skids to a stop in a puff of dust
+      skid = true; at(el, sx, sy);
+      sparks.burst((sx - F * 20) * U, (sy + 38) * U, 10, { speed: [30, 90], up: 40, life: [.25, .55], cols: DUST, dir: Math.atan2(-.4, -F), spread: .9 });
+    }
+    if (m < TURN) {   // turns its back: squashes through edge-on
+      const t = m / TURN, face = t < .5 ? go * (1 - 2 * t) : back * (2 * t - 1);
+      pose(Math.abs(face) < .08 ? .08 * Math.sign(face || 1) : face, 0, 1, 1 + .06 * Math.sin(Math.PI * t));
+      return draw(now, dt);
+    }
+    m -= TURN;
+    if (m < COCK) {   // winds up: rear down, head up, crouched
+      const t = easeOut(m / COCK);
+      pose(back, F * 10 * t, 1 + .04 * t, 1 - .08 * t, -F * 2 * t);
+      return draw(now, dt);
+    }
+    m -= COCK;
+    if (m < KICK) {   // the kick: rear flies up and back at the target
+      const t = m / KICK;
+      pose(back, F * (10 - 38 * t), 1 + .14 * t, 1 - .1 * t, F * 7 * t);
+      if (t > .6 && !kicked) {
+        kicked = true; c.hold(90);
+        hitF = impactFrame(bv, p, (tx - F * 30) * U, (ty + 4) * U, { power: .95, dx: F, dy: -.2, cols: KICKC });
+        sparks.burst((tx - F * 30) * U, (ty + 4) * U, 14, { speed: [70, 190], up: 50, life: [.2, .5], cols: [KICKC[0], KICKC[2], KICKC[3], DUST[2]], dir: F > 0 ? 0 : Math.PI, spread: 1.1 });
+        if (victim) bv.fly(victim, { kick: [F, -.55], power: 2.1 });
+        if (sound) play('neigh');
+      }
+      return draw(now, dt);
+    }
+    m -= KICK;
+    if (m < REC) {   // comes back down with a little wobble
+      const t = m / REC, k = outBackT(t, 1.6);
+      pose(back, F * -28 * (1 - k), 1 + .1 * (1 - k), 1 - .08 * (1 - k), F * 7 * (1 - k));
+      return draw(now, dt);
+    }
+    m -= REC;
+    if (m < HOP) {   // turns to face the square and hops into it
+      const t = m / HOP, e = easeOut(t);
+      at(el, sx + (tx - sx) * e, sy - 26 * Math.sin(Math.PI * t));
+      pose(t < .25 ? back * (1 - 8 * t) || go : go, go * -8 * Math.sin(Math.PI * t), 1, 1 + .05 * Math.sin(Math.PI * t));
+    } else if (!landed) {
+      landed = true; at(el, tx, ty); el.style.zIndex = ''; body.style.transform = '';
+      body.animate([{ transform: 'scale(1.14,.86)' }, { transform: 'scale(.96,1.04)', offset: .55 }, { transform: 'none' }], { duration: 240, easing: 'ease-out' });
+    }
+    draw(now, dt);
+  }, stop);
+  function draw(now, dt) { sparks.update(dt); p.clear(); sparks.draw(p); if (hitF) drawImpact(p, hitF, now); p.flush(); }
+  let done = false;
+  function stop() {
+    if (done) return; done = true; c.stop(); p.remove();
+    if (!kicked && victim && victim.isConnected) bv.drop(victim);
+    body.style.transform = '';
+    el.style.transition = ''; el.style.zIndex = ''; bv.place(el, to);
+  }
+  return { stop, ms: T + 90 };
+}
+
+// ---------------------------------------------------------------- promotion: dither sparkles, then the new piece
+// The pawn slides up to the last rank; dithered sparkles swirl in around it, faster and tighter, while it shivers and
+// glows; then an impact frame, and the pawn becomes the new piece with a pop and a burst of glitter.
+const PROMO = ['#ffffff', '#fff3b0', '#ffd23f', '#c9b6ff', '#8f78d8'].map(hex);
+export function promote(bv, pawn, piece, from, to, { sound = false } = {}) {
+  const [fx, fy] = bv.center(from), [tx, ty] = bv.center(to);
+  const p = new Pix(bv.fxEl), sparks = new Sparks(), cx = tx * U, cy = (ty - 4) * U;
+  const SLIDE = 240, SWIRL = 640, AFTER = 520, T = SLIDE + SWIRL + AFTER, N = 14;
+  pawn.style.transition = 'none'; at(pawn, fx, fy); pawn.style.zIndex = '8';
+  if (piece) { piece.style.opacity = '0'; }
+  const body = pcb(pawn);
+  let hitF = null, swapped = false, prev = 0;
+  const c = clock(T, ms => {
+    const now = performance.now(), dt = Math.min(.05, (ms - prev) / 1000); prev = ms;
+    p.clear();
+    if (ms < SLIDE) { const e = easeOut(ms / SLIDE); at(pawn, fx + (tx - fx) * e, fy + (ty - fy) * e); }
+    else if (!swapped) {
+      at(pawn, tx, ty);
+      const t = (ms - SLIDE) / SWIRL;
+      if (body) body.style.transform = `translate(${((Math.random() * 2 - 1) * 2.5 * t).toFixed(2)}%,${(-4 * t).toFixed(2)}%) scale(${1 + .08 * t},${1 + .08 * t})`;
+      if (body) body.style.filter = `brightness(${1 + .7 * t})`;
+      for (let i = 0; i < N; i++) {   // sparkles spiral in, faster and tighter
+        const a = i / N * Math.PI * 2 + t * t * 14 + Math.sin(i * 3.1) * .4, r = (24 - 15 * t) * (1 + .18 * Math.sin(i * 1.7 + t * 9));
+        const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * .82, sz = 1.2 + 1.6 * t + (i % 3 === 0 ? 1 : 0);
+        sparkle(p, x, y, sz, PROMO[i % 2 ? 0 : 1], PROMO[i % 3 === 0 ? 4 : i % 3 === 1 ? 2 : 3]);
+        if (t > .2) p.dot(x - Math.cos(a + .5) * 3, y - Math.sin(a + .5) * 3, PROMO[3], .55 * t);   // a dithered trail behind each
+      }
+      if (t >= 1) {
+        swapped = true; c.hold(80);
+        hitF = impactFrame(bv, p, cx, cy, { power: .85, dx: 0, dy: -1, cols: PROMO });
+        sparks.burst(cx, cy, 22, { speed: [60, 170], up: 60, life: [.3, .7], cols: PROMO, spread: Math.PI });
+        pawn.remove();
+        if (piece) { piece.style.opacity = ''; const pb = pcb(piece); if (pb) pb.animate([{ transform: 'scale(1.4,.62)' }, { transform: 'scale(.86,1.16)', offset: .4 }, { transform: 'scale(1.05,.96)', offset: .7 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }); bv.setPieceEyes(piece, 'happy'); }
+        if (sound) play('promote');
+      }
+    }
+    sparks.update(dt); sparks.draw(p); if (hitF) drawImpact(p, hitF, now); p.flush();
+  }, stop);
+  let done = false;
+  function stop() {
+    if (done) return; done = true; c.stop(); p.remove(); pawn.remove();
+    if (piece) piece.style.opacity = '';
+  }
+  return { stop, ms: T + 80 };
 }

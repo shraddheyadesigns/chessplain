@@ -1,9 +1,9 @@
 // Play vs the computer (or a friend on the same device). Pieces react live; the coach labels your moves.
-import { $, esc, engineReady, atDepth, book, liveEyes, store, toast, badge, listBadge, accuracy, LABEL_TEXT, pgnFrom, gate, mateEyes, mateText, staleText } from './core.js';
+import { fmtSpent, $, esc, engineReady, atDepth, book, liveEyes, store, toast, badge, listBadge, accuracy, LABEL_TEXT, pgnFrom, gate, mateEyes, mateText, staleText } from './core.js';
 import { BoardView } from './board.js';
-import { Pos, Move, sqName } from './pos.js';
-import { reviewMove, describe, join, enPrise } from './review.js';
-import { mountBot, openWhy, thought, closeDemo, wearCap, setRich } from './why.js';
+import { Pos, Move, sqName, NAME } from './pos.js';
+import { reviewMove, describe, join, enPrise, personal } from './review.js';
+import { mountBot, openWhy, thought, closeDemo, wearCap, setRich, demoOpen } from './why.js';
 import { setEyes, MOOD, pieceSvg, capSvg, glyphSvg } from './pieces.js';
 import { sampleReady, sampleErrorText } from './core.js';
 import { play } from './sound.js';
@@ -27,6 +27,7 @@ const fmt = s => s <= 0 ? '0:00' : `${Math.floor(s / 60)}:${String(Math.floor(s 
 export function initPlay() {
   board = new BoardView($('#playBoard'), { interactive: true, onMove: userMove, canMove: s => movableFrom(s) });
   board.onSwap = () => { if (G) renderSide(); };   // the bars swap ends with the pieces, mid-flip
+  $('#playBoard').addEventListener('pointerdown', () => { stopHint(); armHint(); }, true);   // touching the board stops the hops and restarts the wait
   $('#pFlip').onclick = () => { board.flip(); if (G) renderSide(); };
   $('#pNew').onclick = () => { location.hash = '#home'; };
   $('#pResign').onclick = () => { if (G && !G.over) finish(G.mode === 'bot' ? (G.you ? '0-1' : '1-0') : (G.pos.turn ? '0-1' : '1-0'), 'resigned'); };
@@ -41,14 +42,15 @@ export function continueGame({ fen = null, pre = [], color = 'w' }) {
   newGame({ mode: 'bot', level: store.get('level', 2), time, color, fen, pre, go: true, fromReview: true });
 }
 export function newGame({ mode = 'bot', level = 2, time = 300, color = 'w', fen = null, coach: coachOn = store.get('coachOn', true), pre = [], go = false, fromReview = false } = {}) {
-  closeDemo(false); endPeek(false);
+  closeDemo(false); endPeek(false); stopHint();
   if (G) G.dead = true;
   { const mv = $('#pMoves'), res = $('#pResult'); if (mv && res && mv.parentElement === res) res.after(mv); if (res) res.classList.remove('rcard', 'rwin', 'rcalm'); }
   const you = color === 'r' ? Math.random() < .5 : color === 'w';
   const start = new Pos(fen || undefined), base = start.copy(); let lastM = null;
   for (const m of pre) { base._push(m); lastM = m; }
   G = { mode, level: LEVELS[level], time, you: mode === 'bot' ? you : null, pos: base, startFen: fen, moves: pre.slice(), recs: [], over: false, result: null, fromReview,
-    clock: { w: time, b: time }, last: null, coachOn: !!coachOn, ticking: false, started: false, cfg: { mode, level, time, color, fen, coach: !!coachOn } };
+    clock: { w: time, b: time }, last: null, coachOn: !!coachOn, ticking: false, started: false, cfg: { mode, level, time, color, fen, coach: !!coachOn },
+    spent: pre.map(() => null), turnAt: performance.now() };   // seconds each move took (null: not timed here)
   G.fx = G.coachOn || G.mode !== 'bot' || G.level.fx;
   board.fearHover = G.mode === 'bot' && G.level.name === 'Beginner';   // hover a scared piece to see what scares it
   if (mode !== 'bot') G.shapes = pickShapes();   // two players: a new pair of shapes every game
@@ -66,6 +68,7 @@ export function newGame({ mode = 'bot', level = 2, time = 300, color = 'w', fen 
   renderSetup(); backPill();
   location.hash = '#play';
   if (go && G.pos.turn !== G.you && !G.pos.isGameOver()) setTimeout(() => { if (G && !G.dead && !G.over) botMove(); }, 600);
+  else if (go) armHint();
 }
 // came from Analysis: a floating pill to go back to it (hidden while peeking at an earlier move)
 function backPill() {
@@ -116,9 +119,9 @@ function renderSetup() {
 }
 function startGame() {
   if (!G || G.started) return;
-  G.started = true; renderSetup();
+  G.started = true; G.turnAt = performance.now(); renderSetup();
   if (G.mode === 'bot' && G.pos.turn !== G.you) { coach('curious', 'Here we go 👀'); botMove(); }
-  else coach('happy', 'Your move. Good luck 🍀');
+  else { coach('happy', 'Your move. Good luck 🍀'); armHint(); }
 }
 
 function movableFrom(s) {
@@ -180,7 +183,7 @@ function renderMoves() {
     for (const j of [i - off, i + 1 - off]) {
       if (j < 0 || j >= sans.length) { h += '<span></span>'; continue; }
       const r = G.coachOn || G.over ? G.recs[j] : null;
-      h += `<button class="mv ${j === sans.length - 1 ? 'cur' : ''}" data-i="${j}">${r ? listBadge(r.played.mate ? 'best' : r.label) : ''}<span class="sn"><span class="fg">${glyphSvg(codes[j])}</span>${esc(sans[j])}</span></button>`;
+      h += `<button class="mv ${j === sans.length - 1 ? 'cur' : ''}" data-i="${j}">${r ? listBadge(r.played.mate ? 'best' : r.label) : ''}<span class="sn"><span class="fg">${glyphSvg(codes[j])}</span>${esc(sans[j])}</span>${G.spent && G.spent[j] != null ? `<span class="tm">${fmtSpent(G.spent[j])}</span>` : ''}</button>`;
     }
   }
   const box = $('#pMoves'); box.innerHTML = h; box.scrollTop = box.scrollHeight;
@@ -209,7 +212,7 @@ function coach(mood, text, rec = null) {
     (c.querySelector('.who') || c).appendChild(f);   // compact, on the same row as the bot and Explain why
     f.onsubmit = async e => {
       e.preventDefault(); const inp = f.querySelector('input'), q = inp.value.trim(); if (!q) return; inp.value = '';
-      const s = await sampleReady; if (!s) { toast('Questions need the AI: open this inside Claude, or set up the Gemini key on your site.'); return; }
+      const s = await sampleReady; if (!s) { toast("Questions need the AI helper, which isn't reachable right now."); return; }
       setRich(box, `You asked: ${q}\nHmm… 🤔`);
       const p = `You're a friendly chess coach (casual, short, 1-2 emojis, chess must be exactly right). Position before the move (FEN): ${rec.fen_before}. The player played ${rec.san} (${LABEL_TEXT[rec.label] || rec.label}). Engine note: ${rec.explain}\nThe player asks: "${q}"\nAnswer in at most 3 short sentences. Write moves in plain notation.`;
       try { const { text: a } = await s(p, { modelTier: 'quick', cache: false, onText: ({ text: x }) => setRich(box, `You asked: ${q}\n${x}`) }); setRich(box, `You asked: ${q}\n${a}`); }
@@ -232,7 +235,7 @@ const pickOne = a => a[Math.floor(Math.random() * a.length)];
 function whyOnBoard(rec, from) {
   const c = $('#coach'); const ak = c.querySelector('.askc'); if (ak) ak.remove();
   endPeek(false);
-  openWhy({ kind: 'move', rec, board, from, panel: c, gotIn: c.querySelector('.cap') || c, restore: restoreBoard });
+  openWhy({ kind: 'move', rec, board, from, panel: c, mine: true, gotIn: c.querySelector('.cap') || c, restore: restoreBoard });
 }
 // peek at an earlier position from the move list; the live game (and clock) carry on underneath
 function peek(j) {
@@ -286,7 +289,8 @@ function applyMove(m) {
   const prev = G.pos.copy();
   const san = G.pos.san(m);
   G.pos._push(m); G.moves.push(m); G.last = m;
-  closeDemo(false);
+  const now = performance.now(); G.spent.push(G.untimed ? null : (now - G.turnAt) / 1000); G.turnAt = now; G.untimed = false;
+  closeDemo(false); stopHint(); board.setArrows([]);
   board.setPosition(G.pos, m, { sound: true, history: G.moves });
   board.setLabel(null);
   board.highlight([], 'cosmic');
@@ -305,7 +309,7 @@ async function userMove(from, to) {
   const cands = G.pos.legal().filter(m => m.from === from && m.to === to); if (!cands.length) return;
   let m = cands[0];
   if (cands.some(x => x.promo)) { const pr = await pickPromo(to, G.pos.turn); if (!pr || !G || G.over) return; m = cands.find(x => x.promo === pr) || cands[0]; }
-  if (!G.started) { G.started = true; renderSetup(); }
+  if (!G.started) { G.started = true; renderSetup(); G.untimed = true; }   // moved straight from the setup screen: that first move isn't timed
   const g = G; const ply = g.moves.length;
   // did you just walk past a free capture? the bot notices (and is relieved)
   if (g.mode === 'bot') { const hang = [...enPrise(g.pos, !g.pos.turn).entries()].filter(([s, [, gain]]) => gain >= 1 && s !== m.to).sort((a, b) => b[1][1] - a[1][1])[0]; g.relief = hang ? `the ${({ p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' })[g.pos.pieceType(hang[0])]} on ${sqName(hang[0])}` : null; }
@@ -322,8 +326,7 @@ async function userMove(from, to) {
       if (g.fx) board.setEyes({ ...rec.eyes, ...liveEyes(prev, m, g.pos) });
       if (g.last === m) board.setLabel(m.to, rec.played.mate ? 'best' : rec.label);
       if (rec.label === 'brilliant' && g.fx) { board.highlight([], 'last'); board.highlight([m.from, m.to], 'cosmic'); play('brilliant'); }
-      const first = rec.explain.split(/(?<=\.)\s/)[0];
-      const line = rec.label === 'book' ? `${LABEL_TEXT.book}. Known opening theory.` : `${LABEL_TEXT[rec.label]}. ${first}`;
+      const line = rec.label === 'book' ? `${LABEL_TEXT.book}. Known opening theory.` : `${LABEL_TEXT[rec.label]}. ${personal(rec.less || rec.explain, rec.side)}`;
       // tapping a move the coach suggests instead: jump back to before this move, teal = what was played, green arrow = the idea
       board.sanCtx = { pos: prev, played: m, onMove: c => showIdea(ply, m, c) };
       coach(rec.played.mate ? 'happy' : MOOD[rec.label] || 'curious', `${rec.san}: ${line}`, rec);
@@ -356,8 +359,6 @@ async function botMove() {
       if (d.phrases.length) {
         const said = `I played ${san}, which ${join(d.phrases)}.`, mood = danger ? 'smug' : 'curious';
         coach(mood, said);
-        // it's after something: say how to deal with it (a quick full-strength look at your best answer)
-        if (danger || d.check || d.threats.length || d.mate_threat) suggestAnswer(g, said, mood);
       }
     } else if (!g.over && (talks || (relief && lv.talk > 0))) {
       // honest thoughts only: what it took, what it's now eyeing, or just a joke
@@ -369,19 +370,60 @@ async function botMove() {
     } else if (!g.over && !g.coachOn && lv.talk === 0) $('#coach').hidden = true;
   } catch (e) { if (!e || !e.cancelled) console.error(e); }
   g.busy = false;
+  if (g === G) armHint();
 }
 
-// coach mode: the bot has just said what it's after; add the move that best answers it. Runs while you think;
-// dropped if you've already moved, the game ended, or the engine is needed for something else.
-async function suggestAnswer(g, said, mood) {
-  const ply = g.moves.length, pos = g.pos.copy();
-  try {
-    const eng = await engineReady;
-    const best = await eng.play(pos, { skill: 20, depth: 10 });
-    if (g !== G || g.dead || g.over || g.moves.length !== ply || !best) return;
-    const mv = pos.find(best); if (!mv) return;
-    coach(mood, `${said} Your best answer: ${pos.san(mv)} 💡`);
-  } catch (e) { if (!e || !e.cancelled) console.error(e); }
+// coach mode: hints while you think. On your turn, after HINT_FIRST ms without touching a piece, the coach gives a
+// nudge (what to look for, never the move) and the piece it means does a little hop on its square, again every
+// HINT_EVERY ms, until you pick a piece up. One hint per position; "Show me" draws the move.
+const HINT_FIRST = 10000, HINT_EVERY = 10000;
+let hintT = null, hopT = null;
+function stopHint() { clearTimeout(hintT); clearInterval(hopT); hintT = hopT = null; }
+function armHint() {
+  stopHint();
+  if (!G || !G.coachOn || G.mode !== 'bot' || G.over || !G.started || G.pos.turn !== G.you) return;
+  const g = G, ply = g.moves.length;
+  hintT = setTimeout(() => giveHint(g, ply), HINT_FIRST);
+}
+const hintLive = (g, ply) => g === G && !g.dead && !g.over && g.moves.length === ply && g.peek == null && !demoOpen();
+async function giveHint(g, ply) {
+  if (!hintLive(g, ply)) return;
+  let h = g.hint && g.hint.ply === ply ? g.hint : null;
+  if (!h) {
+    const pos = g.pos.copy(); let best;
+    try { const eng = await engineReady; best = await eng.play(pos, { skill: 20, depth: 10 }); } catch { return; }
+    if (!hintLive(g, ply) || !best) return;
+    const m = pos.find(best); if (!m) return;
+    h = g.hint = { ply, m, text: hintText(pos, m) };
+    coach('curious', h.text);
+    const cap = $('#coach .cap');
+    if (cap) { cap.innerHTML = '<button class="btn white explain" type="button">Show me</button>'; cap.querySelector('button').onclick = () => { stopHint(); if (hintLive(g, ply)) board.setArrows([{ from: m.from, to: m.to, color: '#2E8B57' }]); }; }
+  }
+  const hopIt = () => { if (!hintLive(g, ply)) return stopHint(); const el = board.pieces.get(h.m.from); if (el) { el.classList.remove('hint'); void el.offsetWidth; el.classList.add('hint'); setTimeout(() => el.classList.remove('hint'), 800); } };
+  hopIt(); hopT = setInterval(hopIt, HINT_EVERY);
+}
+// what to look for, from the move the engine would play (a nudge, not the answer)
+function hintText(pos, m) {
+  const [d, after] = describe(pos, m), t = pos.pieceType(m.from), name = NAME[t], me = pos.turn;
+  const mine = enPrise(pos, me);
+  const runner = pos.pieces().find(([s, p]) => p === (me ? 'p' : 'P') && (me ? (s >> 3) <= 2 : (s >> 3) >= 5));
+  if (after.isCheckmate()) return "There's a knockout blow here. Look hard at their king 👑";
+  if (d.mate_threat) return 'Their king looks a little lonely. Can you build a real threat against it? 👀';
+  if (d.capture && d.capture.gain > 0) return "Something of theirs isn't properly guarded. Can you spot it? 👀";
+  if (d.capture) return 'Is there a trade that would help you here? ⚖️';
+  if (d.fork.length) return `This ${name} could go after two things at once 🍴`;
+  if (mine.has(m.from)) return `Your ${name} is in danger. Wouldn't it be nice to tuck it somewhere safe? 😬`;
+  if (mine.size) return "One of your pieces is under attack. Wouldn't it be nice to look after it? 🛡️";
+  if (runner && !d.capture) return `Wouldn't it be nice if you could stop that pawn on ${sqName(runner[0])}? 🛑`;
+  if (d.traps.length) return 'One of their pieces is running out of squares… 🪤';
+  if (d.pins.length) return 'Is there a way to pin one of their pieces? 📌';
+  if (d.check) return 'Their king could use a little pressure 👀';
+  if (m.promo) return 'That pawn is dreaming of the last rank 👑';
+  if (d.threats.length) return `This ${name} could go after their ${d.threats[0].piece} 👀`;
+  const home = { n: me ? [1, 6] : [57, 62], b: me ? [2, 5] : [58, 61] }[t];
+  if (home && home.includes(m.from) && pos.ply() < 24) return "Wouldn't it be nice to get another piece into the game? 🐴";
+  if (t === 'p') return 'A pawn move could help here. Think about the centre 🤔';
+  return `This ${name} wants a better job. Where could it do more? 🤔`;
 }
 
 // promotion: pick queen, rook, bishop or knight right on the board
@@ -409,19 +451,20 @@ function takeBack() {
   import('./core.js').then(({ engine }) => engine && engine.cancel());
   const n = G.mode === 'bot' ? (G.pos.turn === G.you ? 2 : 1) : 1;
   const keep = Math.max(0, G.moves.length - n);
-  const moves = G.moves.slice(0, keep), recs = G.recs.slice(0, keep);
+  const moves = G.moves.slice(0, keep), recs = G.recs.slice(0, keep), spent = (G.spent || []).slice(0, keep);
   const p = new Pos(G.startFen || undefined); for (const m of moves) p._push(m);
   G.dead = true; const old = G;
-  endPeek(false); G = { ...old, dead: false, peek: null, pos: p, moves, recs, over: false, result: null, busy: false, last: moves[moves.length - 1] || null };
+  endPeek(false); G = { ...old, dead: false, peek: null, pos: p, moves, recs, spent, turnAt: performance.now(), over: false, result: null, busy: false, last: moves[moves.length - 1] || null };
   closeDemo(false); board.setPosition(p, null, { history: moves }); board.setLabel(null); board.setEyes({}); board.setArrows([]); board.highlight(G.last ? [G.last.from, G.last.to] : []); board.highlight([], 'chk');
   board.pieces.forEach(el => el.classList.remove('win'));
   $('#pReview').hidden = true; $('#pResult').hidden = true; $('#coach').hidden = false; $('#pAnalysis').hidden = true; $('#pResign').hidden = false; renderMoves(); renderSide();
   coach('curious', 'Taken back. Try again.');
-  if (G.mode === 'bot' && G.pos.turn !== G.you) botMove();
+  if (G.mode === 'bot' && G.pos.turn !== G.you) botMove(); else armHint();
 }
 
 function finish(result, why) {
   if (G.over) return;
+  stopHint();
   G.over = true; G.result = result; renderClocks(); liveBadge(); renderMoves(); backPill();
   const youWon = G.mode === 'bot' && ((result === '1-0' && G.you) || (result === '0-1' && !G.you));
   const youLost = G.mode === 'bot' && !youWon && result !== '1/2-1/2';
@@ -522,6 +565,6 @@ function confetti(from) {
 }
 function gamePgn() {
   const bot = G.mode === 'bot', lv = `Computer (${G.level.name})`;
-  return pgnFrom({ Event: bot ? `Chessplain vs computer (${G.level.name})` : 'Chessplain, two players', White: bot ? (G.you ? 'You' : lv) : 'White', Black: bot ? (G.you ? lv : 'You') : 'Black', Result: G.result || '*', ...(G.startFen ? { SetUp: '1', FEN: G.startFen } : {}) }, G.startFen, G.moves);
+  return pgnFrom({ Event: bot ? `Chessplain vs computer (${G.level.name})` : 'Chessplain, two players', White: bot ? (G.you ? 'You' : lv) : 'White', Black: bot ? (G.you ? lv : 'You') : 'Black', Result: G.result || '*', ...(G.startFen ? { SetUp: '1', FEN: G.startFen } : {}) }, G.startFen, G.moves, G.spent);
 }
 export function playing() { return G && !G.over && G.moves.length > 0; }

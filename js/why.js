@@ -3,7 +3,7 @@ import { $, esc, engineReady, atDepth, gate, sample, sampleReady, sampleErrorTex
 import { botSvg, setEyes, MOOD, grainTile, glyphSvg, capSvg } from './pieces.js';
 import { BoardView } from './board.js';
 import { Pos, Move, parseSq } from './pos.js';
-import { describe } from './review.js';
+import { describe, personal } from './review.js';
 import { moveFacts, positionFacts, bullets } from './facts.js';
 import { audience, setAudience, AUDIENCES } from './teach.js';
 
@@ -163,7 +163,7 @@ const voice = () => VOICES[audience()], fmt = () => FORMATS[audience()];
 const RULES = `Rules:
 - Use ONLY the facts in the JSON below. They come from Stockfish and from checking the board. Do not add any tactic, plan, square, move or evaluation that is not in the facts. If the facts don't give a reason, say the engine's reason is deep and point to the line.
 - Order: the verdict in plain language, the concrete reason (material, king safety, a tactic), the proof (the forcing line from the facts), what the opponent wanted or threatened if the facts say, the alternative, the lesson.
-- Never say a move is better without giving the move that follows it from the facts' line.
+- Never say a move is better without a concrete reason from the facts (compare.why_better, the tactics, or the line). If no reason is in the facts, say the engine's reason is deeper and give its line.
 - Captures: use "capture_ledger" (what takes back, free / even trade / wins / gives, a defender that can't take back because it's pinned, a defender removed). Count the material after the whole exchange, not just the first capture.
 - Brilliant: say exactly what was given up, then "but because of Y, they can't stop Z" using "if_they_take_the_offer" and the line. If those aren't in the facts, don't call it brilliant.
 - Mistakes and blunders: show the punishment (their best answer and what it wins), and use "severity" for how bad it is.
@@ -183,7 +183,9 @@ ${RULES}
 ${LABELS}
 ${voice()}
 ${fmt()}
-Cover what the move does or allows, why it got this label, and what was better if anything. The board is being acted out next to you.
+${f.compare ? `This move was not the engine's choice. Lead with what should have been played (compare.better_move) and WHY, using compare.why_better: what it does, what it gets ready for, how the position is better for it. Then one line on the move played: say plainly whether it still works or not (follow short_verdict: "works too", "playable, but weaker", "doesn't work") and why, using compare.problems_with_your_move (or what_your_move_still_does if there are no problems). The difference between the two moves is the explanation; the win percentages are not a reason.` : 'Cover what the move does, why it got this label, and what it sets up.'}
+Do NOT retell the moves that were played ("White played X, then Black played Y"): no recap. The better move is shown on the board next to you.
+${f.you_played_this ? 'The player made this move: talk to them as "you" ("you should have played…", "your knight…").' : ''}
 Facts (JSON): ${slim(f)}`;
 }
 function posPrompt(f) {
@@ -219,9 +221,12 @@ export function closeDemo(hopHome = true) {
   const finish = () => {
     d.layer.remove(); d.board.el.classList.remove('demo-on'); d.board.interactive = d.wasInteractive;
     d.strip.remove(); d.got.remove(); d.again.remove(); if (d.box && d.box.isConnected) d.box.innerHTML = d.orig; if (d.from && d.hid) d.from.hidden = false;
+    if (d.seat) d.seat.style.visibility = '';
     if (d.restore) d.restore();
   };
-  if (hopHome && d.got.isConnected) { setEyes(d.botSvg, 'happy'); d.say.hidden = true; hop(d, rel(d, d.got), 460).then(() => { d.bot.style.opacity = 0; setTimeout(finish, 120); }); }
+  // he hops back to his seat in the panel (or to the button, if there's no seat on screen)
+  const home = d.seat && d.seat.isConnected && d.seat.getClientRects().length ? d.seat : d.got.isConnected ? d.got : null;
+  if (hopHome && home) { setEyes(d.botSvg, 'happy'); d.say.hidden = true; hop(d, rel(d, home), 460).then(() => { d.bot.style.opacity = 0; setTimeout(finish, 120); }); }
   else finish();
 }
 function rel(d, el) {
@@ -237,7 +242,7 @@ function hop(d, [x, y], dur = 520) {
   return a.finished.catch(() => {}).then(() => { if (!d.dead) { d.botSvg.parentElement.animate([{ scale: '1.12 .86' }, { scale: '1 1' }], { duration: 220, easing: 'ease-out' }); placeBubble(d); } });
 }
 function placeBubble() {}
-function say(d, text) { d.say.hidden = !text; d.say.textContent = text || ''; }
+function say(d, text) { d.say.hidden = !text; d.say.textContent = text || ''; d.say.classList.toggle('below', d.y < 16); d.say.classList.toggle('l', d.x < 12); d.say.classList.toggle('r', d.x > 76); }   // near an edge: the bubble goes below / leans in
 
 async function demo(opts) {
   closeDemo(false);
@@ -278,11 +283,15 @@ async function demo(opts) {
   d.orig = d.box.innerHTML; setRich(d.box, 'Hold on, let me show you on the board 👀');
   const q = sel => d.strip.querySelector(sel);
   if (el.getBoundingClientRect().top < 0 || el.getBoundingClientRect().bottom > innerHeight) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  // jump in from the button
-  const start = opts.from ? rel(d, opts.from) : [100, -10];
+  // the coach in the panel is the one who hops onto the board: his seat stays empty until he's back
+  // (so there are never two of him on screen)
+  const seat = opts.panel && opts.panel.querySelector('.think .tb');
+  if (seat && seat.getClientRects().length) d.seat = seat;
+  const start = d.seat ? rel(d, d.seat) : opts.from ? rel(d, opts.from) : [100, -10];
+  if (d.seat) d.seat.style.visibility = 'hidden';
   d.x = start[0]; d.y = start[1]; d.bot.style.left = d.x + '%'; d.bot.style.top = d.y + '%';
   placeBubble(d);
-  const steps = isMove ? moveSteps(r, opts.opening) : null;
+  const steps = isMove ? moveSteps(r, opts.opening, !!opts.mine) : null;
   const landing = steps && steps[0] && steps[0].move ? sqPos(d, Move.fromUci(steps[0].move).from) : [70, 40];
   await hop(d, landing, 650);
   if (d.dead) return;
@@ -296,7 +305,7 @@ async function demo(opts) {
   const box = d.box, note = q('.note');
   const ask = async (prompt, fallback) => {
     const s = await sampleReady; if (d.dead) return;
-    if (!s) { setRich(box, fallback.map(x => '- ' + x).join('\n')); note.hidden = false; note.textContent = 'Open this page inside Claude to get the friendly version. These are the engine\'s own facts.'; placeBubble(d); return; }
+    if (!s) { setRich(box, fallback.map(x => '- ' + x).join('\n')); note.hidden = false; note.textContent = "The AI helper isn't reachable right now, so these are the engine's own facts."; placeBubble(d); return; }
     ctl = new AbortController();
     try {
       const { text } = await s(prompt, { modelTier: 'quick', signal: ctl.signal, onText: ({ text }) => { if (!d.dead) { setRich(box, text); placeBubble(d); } } });
@@ -318,7 +327,8 @@ async function demo(opts) {
     catch (e) { gate.release(); setRich(box, 'The engine got stuck on this one.'); console.error(e); return; }
     gate.release(); if (d.dead) return;
     if (!isMove && !d.steps) play(positionSteps(opts.fen, f));
-    const bl = bullets(f);
+    if (isMove && opts.mine) f.you_played_this = true;
+    const bl = bullets(f).map(x => (isMove && opts.mine ? personal(x, r.side) : x));
     q('.facts').innerHTML = bl.map(x => `<li>${esc(x)}</li>`).join('');
     convo = { facts: f, prompt: isMove ? movePrompt(f) : posPrompt(f), answer: '' };
     note.hidden = true; await ask(convo.prompt, bl);
@@ -329,7 +339,7 @@ async function demo(opts) {
   q('.harder').onclick = () => { depth = depth >= 20 ? 24 : 20; toast(`Thinking harder (depth ${depth}). This can take a little while.`); run(); };
   const follow = async () => {
     const inp = q('.ask input'), text = inp.value.trim(); if (!text || !convo) return; inp.value = '';
-    const s = await sampleReady; if (!s) { toast('Follow-up questions need this page open inside Claude.'); return; }
+    const s = await sampleReady; if (!s) { toast("Follow-up questions need the AI helper, which isn't reachable right now."); return; }
     const p = `${convo.prompt}\n\nYour earlier answer:\n${convo.answer}\n\nThe player now asks: "${text}"\nAnswer in the same format and voice: one bold line, then at most 2 short bullets. If the facts can't answer it, say so and suggest pressing "Think harder".`;
     setRich(box, 'Hmm… 🤔'); setEyes(d.botSvg, 'attentive');
     try { ctl = new AbortController(); const { text: t } = await s(p, { modelTier: 'quick', cache: false, signal: ctl.signal, onText: ({ text: t }) => { if (!d.dead) { setRich(box, 'You asked: ' + text + '\n' + t); placeBubble(d); } } }); convo.answer = t; setEyes(d.botSvg, mood); }
@@ -339,23 +349,34 @@ async function demo(opts) {
   run();
 }
 
-// what the bot acts out for a move
-function moveSteps(r, opening) {
-  const L = r.played.mate ? 'best' : r.label;
-  const steps = [{ reset: r.fen_before, move: r.uci, say: `${r.side === 'White' ? 'White' : 'Black'} played {san}`, label: L }];
-  if (r.label === 'book') { steps[0].say = opening ? `{san}: ${opening}` : '{san}: opening theory'; return steps; }
-  if (BAD.includes(r.label) && r.punish && r.punish.pv.length) {
-    steps.push({ move: r.punish.pv[0], say: 'Now they can play {san}', arrowBad: true });
-    if (r.punish.pv[1]) steps.push({ move: r.punish.pv[1], say: '…{san}', pause: 900 });
-    if (r.punish.pv[2]) steps.push({ move: r.punish.pv[2], say: '…{san}' });
+// what the bot acts out for a move: the better move first (with why, in his bubble), then what's wrong with the
+// move played, shown from the position after it. No replay of the game's own moves.
+const firstBit = t => (t || '').replace(/\s*\([^)]*\)/g, '').split(/[;,] /)[0];
+function moveSteps(r, opening, mine = false) {
+  const L = r.played.mate ? 'best' : r.label, c = r.compare, you = mine ? 'your' : `${r.side}'s`;
+  if (r.label === 'book') return [{ reset: r.fen_before, move: r.uci, say: opening ? `{san}: ${opening}` : '{san}: opening theory', label: L }];
+  if (r.is_best || !r.better || !r.better.pv[0]) {   // the engine's own choice: show what it does
+    const steps = [{ reset: r.fen_before, move: r.uci, say: r.played.phrases.length ? `{san} ${r.played.phrases[0]}` : '{san}: the engine agrees', label: L, pause: 1500 }];
+    if (r.punish && r.punish.pv[0] && !r.played.mate) steps.push({ move: r.punish.pv[0], say: 'Next they\'ll likely play {san}' });
+    return steps;
   }
-  if (!r.is_best && r.better && r.better.pv[0]) {
-    steps.push({ reset: r.fen_before, move: r.better.pv[0], say: 'Better was {san}', label: 'best', pause: 1300 });
-    for (const u of r.better.pv.slice(1, 3)) steps.push({ move: u, say: '…{san}', pause: 900 });
-  } else if (r.punish && r.punish.pv[0] && !BAD.includes(r.label) && !r.played.mate) {
-    steps.push({ move: r.punish.pv[0], say: 'Next they\'ll likely play {san}' });
+  const steps = [];
+  const why = c && c.why.length ? firstBit(c.why[0]) : r.better.move.phrases[0] || 'the engine\'s pick';
+  steps.push({ reset: r.fen_before, move: r.better.pv[0], say: `{san}: ${why}`, label: 'best', arrowGood: true, pause: 1700 });
+  // its line, up to the move it gets ready for
+  const setup = c && c.why.find(x => x.startsWith('gets ready for '));
+  const n = setup ? Math.min(4, r.better.pv.length - 1) : 2;
+  for (let i = 1; i <= n && r.better.pv[i]; i++) {
+    const own = i % 2 === 0, target = setup && own && setup.includes(' which ');
+    steps.push({ move: r.better.pv[i], say: target && i === n ? `…{san}, ${setup.slice(setup.indexOf('which'))}` : '…{san}', pause: i === n ? 1400 : 800 });
   }
-  return steps;
+  // what's wrong with the move played: their best answer, from the position after it
+  const problem = c && c.problems[0];
+  if (r.punish && r.punish.pv[0] && (BAD.includes(r.label) || problem)) {
+    steps.push({ reset: r.fen_after, move: r.punish.pv[0], say: problem ? `{san}: ${firstBit(problem).replace(/ with \S+$/, '')}` : `{san} ${r.punish.reply.phrases[0] || 'punishes it'}`, arrowBad: true, pause: 1300 });
+    if (r.punish.pv[1] && (problem && /left with|ends up/.test(problem))) steps.push({ move: r.punish.pv[1], say: `…{san}: ${problem.slice(problem.search(/left with|ends up/))}`, pause: 1600 });
+  }
+  return steps.map(st => ({ ...st, say: mine ? personal(st.say, r.side) : st.say }));
 }
 function positionSteps(fen, f) {
   if (!f.top_moves || !f.top_moves.length) return [];
@@ -382,7 +403,9 @@ async function runSteps(d, steps) {
       b.setEyes(liveEyes(prev, m, next));
       b.setLabel(st.label ? m.to : null, st.label);
       b.highlight(next.isCheck() ? [next.king(next.turn)] : [], 'chk');
-      b.setArrows(st.arrowBad ? [{ from: m.from, to: m.to, color: '#C8483D' }] : []);
+      if (st.arrowGood) d.good = { from: m.from, to: m.to, color: '#2E8B57' };
+      if (st.reset) d.good = st.arrowGood ? d.good : null;
+      b.setArrows([...(d.good && !st.arrowBad ? [d.good] : []), ...(st.arrowBad ? [{ from: m.from, to: m.to, color: '#C8483D' }] : [])]);
       if (next.isCheckmate()) b.showMate(next); else if (next.isStalemate()) b.showStale(next);
       await h;
     } else say(d, (st.say || '').replace('{san}', ''));
@@ -448,7 +471,7 @@ async function openDrawer(opts) {
   const ask = async (prompt, fallback) => {
     const s = await sampleReady;
     const box = $('#ans');
-    if (!s) { setEyes(bot, mood); cap.textContent = "The engine's facts"; box.textContent = fallback.map(b => '- ' + b).join('\n'); $('#ansNote').textContent = 'Open this page inside Claude to get the friendly version. These are the engine\'s own facts.'; $('#factBox').open = false; return; }
+    if (!s) { setEyes(bot, mood); cap.textContent = "The engine's facts"; box.textContent = fallback.map(b => '- ' + b).join('\n'); $('#ansNote').textContent = "The AI helper isn't reachable right now, so these are the engine's own facts."; $('#factBox').open = false; return; }
     ctl = new AbortController(); box.textContent = 'Thinking…';
     setEyes(bot, 'attentive', [0.3, -0.5]); cap.textContent = 'Thinking…';
     try {
@@ -465,7 +488,7 @@ async function openDrawer(opts) {
     const q = $('#askIn').value.trim(); if (!q || !convo) return;
     $('#askIn').value = '';
     const p = `${convo.prompt}\n\nYour earlier answer:\n${convo.answer}\n\nThe player now asks: "${q}"\nAnswer in at most 4 short lines, same rules. If the facts can't answer it, say so and suggest pressing "Think harder".`;
-    const s = await sampleReady; if (!s) { toast('Follow-up questions need this page open inside Claude.'); return; }
+    const s = await sampleReady; if (!s) { toast("Follow-up questions need the AI helper, which isn't reachable right now."); return; }
     const box = $('#ans'); box.textContent = 'Thinking…';
     try { ctl = new AbortController(); const { text } = await s(p, { modelTier: 'quick', cache: false, signal: ctl.signal, onText: ({ text }) => { box.textContent = 'You asked: ' + q + '\n\n' + text; } }); convo.answer = text; }
     catch (e) { box.textContent = e && e.text ? e.text : convo.answer; $('#ansNote').textContent = sampleErrorText(e); }

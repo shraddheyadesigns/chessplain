@@ -59,6 +59,8 @@ sessions (mating patterns and so on) are phase two.
       re-randomises every frame so it crackles.
 - [x] The main strike runs **between the checking piece and the king**. The sky strike was dropped.
 - [x] An impact burst on the king (starburst, ring, sparks) and small arcs crawling round him.
+- [x] The bolt joins the checking piece's **square** to the king's **square**, edge to edge and under the pieces,
+      and both squares light up like the bolt with no gaps (shipped 2026-12-12).
 - [ ] Optional later: electricity crawling round the king's outline on checkmate.
 
 ### 2.2 Train ending
@@ -74,14 +76,39 @@ sessions (mating patterns and so on) are phase two.
       leash yanks it back, with a small overshoot and squish. Then it tries the other axis. If it wants to go
       up-right, it tries right, then up. Eyes look toward each tug.
 
-## 3. Parked until after launch
+### 2.4 Shipped 2026-12-12
+- [x] Explanations: no recap; Less says what you should have played and whether your move works; More says why.
+- [x] Explain why shows the better move's arrow (no highlighted squares) and acts it out first.
+- [x] Bigger thought bubble above the coach on the board.
+- [x] Two bots on screen at most: the panel coach's seat stays empty while it's on the board.
+- [x] Time per move in the move list.
+- [x] Lilac outline on black pieces in the move list.
+- [x] Pawn slash about 25% smaller.
+- [x] Promotion effect: dither sparkles, then an impact frame.
+- [x] Knight horse kick with the gallop and neigh sounds (trimmed).
+- [x] Coach hints during play: a nudge, not the move; the piece hops every ~10 s.
+
+## 3. Next builds
+
+Waiting on the owner:
+- Hero section (Figma → design link).
+- Domain.
+- Gemini spending cap in Google AI Studio.
+- Turn on Web Analytics in the Vercel dashboard (the loader is already in the page).
+
+Planned:
+- Installable app (PWA) and a phone-first layout pass (see 1.4).
+- Battle-style player cards: you and the opponent face each other and the opponent's avatar flinches when hit.
+- Event tracking (e.g. PostHog): games started and finished, Explain why opened, coach hints used.
+- The launch items in 1.1 to 1.5.
+
+## 4. Parked until after launch
 
 Shipped early (2026-12-12): **queen red carpet** and **pawn slash**, both with an impact frame.
 
 New capture animations still parked:
-- **Knight: horse kick** (chosen): lands beside the piece, bucks, a hind-leg kick sends it spinning to the tray.
-  Other ideas that were on the table: a hoof-stomp (hoof prints along the L, a high leap, a stomp with a dithered
-  dust ring) and a jousting lance.
+Also shipped (2026-12-12): **knight horse kick** and the **promotion** sparkles.
+
 - **Resign: white flag** that waves on hover (desktop only; nothing on phones).
 
 Other features:

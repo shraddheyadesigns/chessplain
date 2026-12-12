@@ -2,6 +2,40 @@
 
 Newest first. Dates are when the change was pushed to `main`.
 
+## 2026-12-12: better explanations, knight kick, promotion, coach hints
+
+**Added**
+- **Knight captures: the horse kick.** The knight gallops up beside the piece (with a gallop sound), skids, turns
+  its back, rears and kicks it to the tray with an impact frame and a neigh, then hops onto the square.
+- **Promotion.** The pawn slides up, dither sparkles swirl in around it, an impact frame flashes white, gold and
+  lilac, and the new piece pops out with happy eyes.
+- **Coach hints while you play.** With the coach on, if you haven't moved after about 10 seconds the coach gives a
+  gentle nudge ("Is there a trade that would help you here?") instead of the move, and the piece it means hops in
+  place every 10 seconds. "Show me" draws the arrow. The old "Your best answer" reveal is gone.
+- **Time per move** in the move lists (Play and Analysis), saved in the PGN as `[%emt]`. Imported games show times
+  from `[%emt]` or `[%clk]`.
+- `js/compare.js`: compares your move with the better one using lines the engine already gave (no extra engine
+  time): what each one leads to, whether it's safe, the opponent's answer, pawns, king safety, the centre,
+  development and material.
+- Vercel Web Analytics loader (only on the live site; the dashboard switch has to be turned on in Vercel).
+
+**Changed**
+- **Explanations.** No recap of the move any more. Less: "You should have played X. Y works too / is playable, but
+  weaker / doesn't work: it loses a knight." More: why X is better and what's wrong with Y, from the comparison.
+  Talks to you as "you" when it's your move.
+- **Explain why** acts out the better move first (green arrow, no highlighted squares), then the answer that
+  punishes yours. The board bubble is bigger, wraps, sits above the coach's head and stays on the board at the
+  edges.
+- **Two bots at most.** When the panel coach hops onto the board to explain, its seat in the panel stays empty
+  until it hops back.
+- The green better-move arrow shows for every non-best move in Analysis, and move links show only the arrow.
+- **Check lightning** now joins the checking piece's square to the king's square, edge to edge, under the pieces.
+  Both squares light up in the bolt's colours, with no gaps, and the pieces stay on top.
+- Pawn slash about 25% smaller.
+- Black pieces in the move lists have a lilac outline.
+- Gallop and neigh sounds trimmed to 1.4 s and 1 s.
+- "Open this page inside Claude" messages now say the AI helper isn't reachable right now.
+
 ## 2026-12-12: AI on the live site
 
 **Fixed**

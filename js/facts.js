@@ -198,20 +198,22 @@ export function verdict(score, pov = true) {
 export async function moveFacts(eng, rec, book, opening, depth) {
   const board = new Pos(rec.fen_before), mover = board.turn, after = new Pos(rec.fen_after);
   const f = { kind: 'move', move: rec.san, side: rec.side, label: rec.label, win_before: Math.round(rec.win_before), win_after: Math.round(rec.win_after),
-    eval_before: rec.eval_before, eval_after: rec.eval_after, does: rec.played.phrases, template: rec.explain };
+    eval_before: rec.eval_before, eval_after: rec.eval_after, does: rec.played.phrases, template: rec.explain, short_verdict: rec.less, reasons: rec.more };
+  // your move next to the engine's (compare.js): why the better move is better, what's wrong with this one
+  if (rec.compare) f.compare = { better_move: rec.compare.best, why_better: rec.compare.why, your_move: rec.compare.played, problems_with_your_move: rec.compare.problems, what_your_move_still_does: rec.compare.still, better_move_is_safe: rec.compare.best_safe };
   if (rec.label === 'book') { f.opening = opening || 'a known opening line'; return f; }
   // the teaching layer (EXPLAIN.md): who it's for, the capture ledger, severity, certainty, difficulty, the lesson
   const aud = audience(), good = ['best', 'excellent', 'great', 'brilliant', 'good'].includes(rec.label);
   f.audience = aud;
   const led = captureLedger(board, Move.fromUci(rec.uci));
   if (led) { f.capture_ledger = led; f.capture_ledger_text = ledgerText(led, rec.side, aud, good); }
-  const sev = severity(rec); if (sev) f.severity = sev.text;
+  const sev = severity(rec); if (sev && sev.level !== 'small') f.severity = sev.text;
   const cert = certainty(rec); if (cert.length) f.engine_certainty = cert;
   const dif = difficulty(rec); if (dif) f.why_hard_to_find = dif;
   if (rec.if_taken) f.if_they_take_the_offer = { take: rec.if_taken.take, answer: rec.if_taken.answer.san, answer_does: rec.if_taken.answer.phrases, line: rec.if_taken.line, mate_in: rec.if_taken.mate_in, win: rec.if_taken.win };
   const les = lesson(rec, aud, led); if (les) f.lesson = les;
   const qi = quietIdea(board, Move.fromUci(rec.uci), [Move.fromUci(rec.uci), ...(rec.punish ? rec.punish.pv.map(Move.fromUci) : [])]);
-  if (qi.length && ['best', 'excellent', 'great', 'brilliant', 'good'].includes(rec.label)) f.quiet_idea = qi;
+  if (qi.length && (rec.is_best || ['best', 'great', 'brilliant'].includes(rec.label))) f.quiet_idea = qi;   // a slip's own idea lives in compare
   if (rec.played.mate) { f.checkmate = true; return f; }
   const p = rec.punish, bt = rec.better;
   if (rec.hanging.length) f.leaves_hanging = rec.hanging.filter(h => h.new || h.moved_piece).map(h => `the ${h.piece} on ${h.square} (hit by ${h.attacker})`);
@@ -272,8 +274,8 @@ export function bullets(f) {
   }
   if (f.opening) { out.push(`Book move: ${f.opening}. Known theory, nothing to explain here.`); return out; }
   if (f.checkmate) return ['Checkmate. Game over.'];
-  out.push(f.template);
-  if (f.severity) out.push(f.severity);
+  if (f.short_verdict) out.push(f.short_verdict, ...(f.reasons || [])); else out.push(f.template);
+  if (f.severity && !(f.reasons || []).some(x => x.includes("engine's line ("))) out.push(f.severity);
   if (f.capture_ledger_text) out.push(f.capture_ledger_text);
   if (f.why_hard_to_find) out.push(`Hard to find: ${join(f.why_hard_to_find)}.`);
   if (f.engine_certainty) out.push(...f.engine_certainty);
@@ -283,10 +285,10 @@ export function bullets(f) {
   if (f.own_king_weaker) out.push(`It loosens ${f.side}'s own king: ${join(f.own_king_weaker.facts.slice(0, 2))}.`);
   if (f.their_king_weaker) out.push(`It opens up the other king: ${join(f.their_king_weaker.facts.slice(0, 2))}.`);
   if (f.sacrifice) out.push(`It's a sacrifice: ${f.sacrifice.gives} in the engine's line, but the other king ends up ${f.sacrifice.theirKingAfter}.`);
-  if (f.next_idea && f.next_idea.does.length) out.push(`After ${f.next_idea.after}, the idea is ${f.next_idea.then}, which ${join(f.next_idea.does)}.`);
+  if (f.next_idea && f.next_idea.does.length && !f.compare) out.push(`After ${f.next_idea.after}, the idea is ${f.next_idea.then}, which ${join(f.next_idea.does)}.`);
   if (f.obvious_moves_that_fail) for (const x of f.obvious_moves_that_fail) out.push(`${x.move} looks natural (${x.idea}) but ${x.answer ? x.answer + (x.answer_does.length ? ' ' + join(x.answer_does) : ' answers it') : 'falls short'}${x.result ? '; ' + x.result : ''}.`);
   // never "better" without the next moves
-  if (f.engine_move && f.engine_move.line && !/\(.+\)/.test(f.template || '')) out.push(`Better was ${f.engine_move.move}: ${f.engine_move.line}.`);
+  if (f.engine_move && f.engine_move.line && !(f.reasons || []).some(x => x.includes('Its line:'))) out.push(`The engine's line with ${f.engine_move.move}: ${f.engine_move.line}.`);
   if (f.lesson) out.push(`Lesson: ${f.lesson}`);
   return out;
 }

@@ -76,11 +76,17 @@ sad, sleepy after ~20 plies. Strong/Max bots play on a clean board with no moods
   The roll slams into the piece with an **impact frame** (see below), then flicks it off to the tray and rolls on
   into the square. The queen glides down the carpet with a slight float, leaving gold twinkles; the carpet rolls
   up behind her and dithers away when she arrives. The carpet is drawn under the pieces (`.fxlow`).
-- **Pawn captures: the slash.** The pawn crouches and dashes; a steel-blue crescent (with a thinner echo, a
+- **Pawn captures: the slash.** The pawn crouches and dashes; a smaller (about three quarters of a square)
+  steel-blue crescent (with a thinner echo, a
   glint and sparks) sweeps over the top and cuts down through the piece as the pawn closes in; an impact frame
   in steel, the piece flies to the tray and the pawn lands on the square. The pawn stays in front of the effect.
-- **Knight and king captures**: no special animation yet, just the flight to the tray. (Knight: horse kick is
-  the chosen idea for later, see `FEEDBACK.md`.)
+- **Knight captures: the horse kick.** The knight gallops up beside the piece in two bounces (gallop sound),
+  skids to a stop with a puff of dust, turns its back (the knight art faces right, so it flips to face away from
+  the target), rears and kicks: hit-stop, an impact frame, sparks, a neigh, and the piece spins to the tray. Then
+  it hops onto the square and lands with a squash.
+- **King captures**: no special animation, just the flight to the tray.
+- **Promotion**: the pawn slides to the last rank, dither sparkles spiral in while it shivers and brightens, an
+  impact frame in white, gold and lilac, and the new piece pops out with happy eyes and a rising chime.
 - **Checkmate by a rook, bishop or queen**: the rook's train runs into the king (he gets X eyes and stays put)
   and the rook hops back home; a bishop fires its arrow at the king and stays on its square; a queen's carpet
   slams into the king (impact frame) and she stays home. Other mates keep the lightning.
@@ -90,21 +96,24 @@ sad, sleepy after ~20 plies. Strong/Max bots play on a clean board with no moods
   popping in contrast for a few stepped frames, and on the art grid a solid flash that shrinks, eight
   two-pixel speed lines, an expanding dithered ring and glitter hanging in the air. Gold for the queen, steel for
   the pawn.
-- **Check**: a jagged yellow bolt leaps from the checking piece to the king (no strike from the sky any more).
-  A thin leader feels its way across first; the strike lands with an impact, a starburst of short bolts, a ring
-  and yellow sparks; then the bolt keeps crackling (re-formed every ~45 ms, with side forks and little arcs
-  crawling round the king), flickers and dithers away. Yellow from a white core to a deep amber edge; no red or
-  blue in it.
+- **Check**: a jagged yellow bolt joins the checking piece's **square** to the king's **square**, edge to edge,
+  drawn under the pieces so it never covers them. Both squares light up in the bolt's colours, edge to edge with
+  no gaps: an amber border, a white rim, and a body dithered from white to yellow with a slow shimmer. A thin
+  leader feels its way across first while the squares glow faintly; the strike lands with an impact and sparks;
+  the bolt keeps crackling (re-formed every ~45 ms, with small arcs along the squares' edges), then everything
+  dithers away. Yellow from a white core to a deep amber edge; no red or blue in it.
 - **Pins**: a pinned piece tugs, with angry eyes, toward a square it would go to if it weren't pinned (or the
   one you tried), **always straight sideways or straight up/down, never on a slant**. Each tug slides it a
   little toward the edge of its square and stretches it that way (the far side stays put), it strains, then an
   invisible leash yanks it back with a small overshoot and squish. A diagonal wish tries one axis, then the other,
   then the first again (hardest); a straight wish tugs twice. Every pinned piece type does this. Once when the
   pin forms, now and then after, and when you try it.
+- **Coach hint**: the piece the coach's hint is about hops in place (a squash, a jump, a small second hop)
+  every ~10 s until you move.
 - **Beginner bot only**: hovering (or touching) a scared piece faintly lights, in amber, the line to the piece
   that scares it.
 - **Homepage**: the hero board's little show includes a train capture, a red-carpet queen capture, a knight
-  capture with check, a pawn slash, a bishop grapple and the back-rank mate, with every effect on (`new BoardView(el, { mini: true, fx: true })`).
+  horse kick with check, a pawn slash, a promotion, a bishop grapple and the back-rank mate, with every effect on (`new BoardView(el, { mini: true, fx: true })`).
 - All of these are skipped with reduced motion.
 - **Pixel canvas** (`js/pixel.js`): the lightning, carpet, slash and impact frames draw into a 256 x 256 canvas
   (32 art pixels a square) every frame and clear it again. The bolt shape, the slash and the spark physics are

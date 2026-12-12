@@ -180,11 +180,13 @@ function setBot(svg, mood, look) {
 // label -> how the bot (and its thought bubble) feels
 export const MOOD = { brilliant: 'surprised', great: 'happy', best: 'happy', excellent: 'curious', good: 'curious', book: 'smug', inaccuracy: 'confused', mistake: 'attentive', miss: 'confused', blunder: 'scared', pending: 'attentive', checkmate: 'happy' };
 
-// a tiny faceless piece for inline text ("the queen ♛ d1")
+// a tiny faceless piece for inline text ("the queen ♛ d1") and the move list. Black ones get a muted lilac
+// outline (not black on black), so the shape reads as clearly as the white ones' brown edge.
+export const LILAC = '#8C7FA8';
 export function glyphSvg(code) {
   const t = code.toLowerCase(), white = code !== t, s = SHAPES[t], g = geo[t];
   const all = f => s.d.map((_, i) => `<use href="#pc-${t}${i}" ${f}/>`).join('');
-  return `<svg viewBox="0 0 100 100" class="pg ${white ? 'w' : 'b'}" aria-hidden="true">${all(`fill="${white ? CREAM : INK}" stroke="${white ? LINE : INK}" stroke-width="${(6 / g.k).toFixed(2)}" stroke-linejoin="round"`)}</svg>`;
+  return `<svg viewBox="0 0 100 100" class="pg ${white ? 'w' : 'b'}" aria-hidden="true">${all(`fill="${white ? CREAM : INK}" stroke="${white ? LINE : LILAC}" stroke-width="${((white ? 6 : 11) / g.k).toFixed(2)}" stroke-linejoin="round"`)}</svg>`;
 }
 // coach mode: Shady's graduation cap, tilted, with the lime tassel
 let capN = 0;

@@ -105,7 +105,7 @@ async function readPhoto(file) {
   const img = $('#scanImg'); img.src = URL.createObjectURL(file); img.hidden = false; $('#dropZone').classList.add('has');
   const msg = $('#scanMsg');
   const s = await sampleReady;
-  if (!s) { msg.textContent = 'Reading photos needs the AI (inside Claude, or with the Gemini key on your site). You can still set up the board by hand.'; return; }
+  if (!s) { msg.textContent = "Reading photos needs the AI helper, which isn't reachable right now. You can still set up the board by hand."; return; }
   let lim = null; try { lim = await s.limits(); } catch {}
   if (!lim || !lim.images) { msg.textContent = 'This view can\'t send pictures to the AI. Set up the board by hand.'; return; }
   msg.textContent = ''; STEP = 'read'; HINT = null; resetLast();

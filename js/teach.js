@@ -71,7 +71,7 @@ export function severity(rec) {
 export function certainty(rec) {
   const out = [];
   if (rec.win_before >= 97 || rec.win_before <= 3) out.push('The game is already decided here, so the label matters less than usual.');
-  if (rec.gap_to_second != null && rec.gap_to_second < 2 && GOOD.includes(rec.label) && rec.label !== 'great') out.push('Several moves are about equally good here; this was one of them.');
+  if (rec.gap_to_second != null && rec.gap_to_second < 2 && rec.loss < 2 && GOOD.includes(rec.label) && rec.label !== 'great') out.push('Several moves are about equally good here; this was one of them.');
   if (rec.punish && !rec.punish.mate_in && rec.punish.outcome.net === 0 && !rec.punish.reply.phrases.length && ['mistake', 'blunder'].includes(rec.label)) out.push('The engine\'s reason is deep: no material changes hands in its line, the position just gets harder.');
   return out;
 }

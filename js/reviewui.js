@@ -1,8 +1,8 @@
 // Review screen: labels fill in as the engine works; every move has the Why bot.
-import { $, esc, engineReady, atDepth, book, bookReady, gate, store, toast, badge, listBadge, labelIcon, accuracy, LABEL_TEXT, moveNo, setEvalBar, openingName, liveEyes, moveHead, mateEyes, mateText, staleText, pgnFrom } from './core.js';
+import { $, esc, engineReady, atDepth, book, bookReady, gate, store, toast, badge, listBadge, labelIcon, accuracy, LABEL_TEXT, moveNo, setEvalBar, openingName, liveEyes, moveHead, mateEyes, mateText, staleText, pgnFrom, fmtSpent } from './core.js';
 import { BoardView } from './board.js';
 import { Pos, Move, parseSq } from './pos.js';
-import { parsePgn, reviewMove, NAG_LABEL, categories, CAT_LABEL, threats, join } from './review.js';
+import { parsePgn, reviewMove, NAG_LABEL, categories, CAT_LABEL, threats, join, personal } from './review.js';
 import { whyButton, openWhy, closeDemo, demoOpen } from './why.js';
 import { MOOD, setEyes as eyesOn, pieceSvg, glyphSvg, botSvg } from './pieces.js';
 import { youSvg, shapeSvg } from './youbot.js';
@@ -57,7 +57,7 @@ export function opponent(g) { const w = g.headers.White || 'White', b = g.header
 // export the game being analysed: download a .pgn file, and copy it too (downloads can be blocked inside some viewers)
 function gamePgnText() {
   const g = R.games, h = { ...g.headers };
-  return pgnFrom(h, g.startFen || null, g.moves);
+  return pgnFrom(h, g.startFen || null, g.moves, g.times);
 }
 async function exportPgn() {
   if (!R) return;
@@ -117,7 +117,7 @@ function renderMoves() {
     h += `<span class="n">${p0.full + i / 2}.</span>`;
     for (const j of [i - off, i + 1 - off]) {
       if (j < 0 || j >= g.moves.length) { h += '<span></span>'; continue; }
-      h += `<button class="mv" data-i="${j}"><span class="bd">${listBadge('pending')}</span><span class="sn"><span class="fg">${glyphSvg(R.positions[j].at(g.moves[j].from))}</span>${esc(R.positions[j].san(g.moves[j]))}</span></button>`;
+      h += `<button class="mv" data-i="${j}"><span class="bd">${listBadge('pending')}</span><span class="sn"><span class="fg">${glyphSvg(R.positions[j].at(g.moves[j].from))}</span>${esc(R.positions[j].san(g.moves[j]))}</span>${g.times && g.times[j] != null ? `<span class="tm" title="Time spent on this move">${fmtSpent(g.times[j])}</span>` : ''}</button>`;
     }
   }
   h += '<button class="mv pgnx" type="button" aria-label="Export PGN">⤓ Export PGN</button>';
@@ -269,9 +269,9 @@ function render0(how = 'jump') {
   board.setEyes(pos.isCheckmate() ? mateEyes(pos) : { ...rec.eyes });
   if (rec.label === 'brilliant' && m) { board.highlight([], 'last'); board.highlight([m.from, m.to], 'cosmic'); if (how === 'step') play('brilliant'); }
   const arrows = [];
-  // the better move stays hidden until "More" is open (or its link is tapped)
+  // the better move's arrow shows while the coach explains it
   betterArrow = !rec.is_best && rec.label !== 'book' && rec.better.pv[0] ? { from: parseSq(rec.better.pv[0].slice(0, 2)), to: parseSq(rec.better.pv[0].slice(2, 4)), color: '#2E8B57', better: true } : null;
-  if (betterArrow && R.moreOpen) arrows.push(betterArrow);
+  if (betterArrow) arrows.push(betterArrow);
   if (rec.punish && rec.loss >= 10 && rec.punish.pv[0]) {
     arrows.push({ from: parseSq(rec.punish.pv[0].slice(0, 2)), to: parseSq(rec.punish.pv[0].slice(2, 4)), color: '#C8483D', breathe: true });
     for (const a of flowArrows(pos, rec.punish)) if (!arrows.some(b => b.from === a.from && b.to === a.to)) arrows.push(a);
@@ -281,7 +281,7 @@ function render0(how = 'jump') {
   board.setArrows(arrows);
   if (pos.isCheckmate()) board.showMate(pos); else if (pos.isStalemate()) board.showStale(pos);
   // the mate / stalemate picture replaces the arrows: put the green better move back on top
-  if ((pos.isCheckmate() || pos.isStalemate()) && betterArrow && R.moreOpen) board.setArrows([...(board._arrows || []), betterArrow]);
+  if ((pos.isCheckmate() || pos.isStalemate()) && betterArrow) board.setArrows([...(board._arrows || []), betterArrow]);
   setEvalBar($('#rEval'), rec.eval_after || (rec.played.mate ? (rec.side === 'White' ? '+M0' : '-M0') : rec.eval_before));
   const opening = rec.label === 'book' ? openingName(R.positions, i + 1) : null;
   const L = rec.played.mate ? 'best' : rec.label;
@@ -289,8 +289,11 @@ function render0(how = 'jump') {
   const W = $('#rWin'); W.hidden = false;
   W.innerHTML = `<span class="small muted" style="white-space:nowrap">${esc(rec.side)}'s chances</span><div class="winbar"><i style="width:${rec.win_after}%"></i></div><b style="white-space:nowrap;font-variant-numeric:tabular-nums">${Math.round(rec.win_before)}% → ${Math.round(rec.win_after)}%</b>`;
   // a short summary up top; the rest of the engine's note + the better line hide behind "More"
-  const full = rec.label === 'book' ? `Known theory${opening ? `: **${opening}**` : ''}.` : rec.played.mate ? mateText(pos) : pos.isStalemate() ? staleText(pos) : clean(rec.explain);
-  let [text, rest] = split(full);
+  // the short verdict up top ("You should have played c5. Nc6 works too."), the reasons behind "More"
+  const mine = isMine(rec.side), P = t => mine ? personal(t, rec.side) : t;
+  let text, rest;
+  if (rec.label === 'book' || rec.played.mate || pos.isStalemate() || rec.less == null) [text, rest] = split(rec.label === 'book' ? `Known theory${opening ? `: **${opening}**` : ''}.` : rec.played.mate ? mateText(pos) : pos.isStalemate() ? staleText(pos) : clean(rec.explain));
+  else { text = P(clean(rec.less)); rest = (rec.more || []).map(x => P(clean(x))).join('\n'); }
   // what the move already did reads in the past tense
   const past = s => s.replace(/(^|[.!?] )Wins /g, '$1Won ').replace(/(^|[.!?] )Takes /g, '$1Took ');
   text = past(text); rest = past(rest);
@@ -310,7 +313,7 @@ function render0(how = 'jump') {
   const t = thought(card, { mood: rec.played.mate ? 'happy' : MOOD[L], small: true, text });
   headIn(t, i, rec.san, R.positions[i].at(m.from), m, L, (rec.played.mate ? 'Checkmate' : LABEL_TEXT[rec.label]));
   if (rest || catText) moreIn(t, rest, catText);
-  explainBtn(t.cap, e => openWhy({ kind: 'move', rec, opening, board, from: e.currentTarget, panel: card, restore: () => render() }));
+  explainBtn(t.cap, e => openWhy({ kind: 'move', rec, opening, board, from: e.currentTarget, panel: card, mine: isMine(rec.side), restore: () => render() }));
 }
 // keep the bubble short: drop bracketed engine lines and keep the first two sentences
 const clean = (t = '') => t.replace(/\s*\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
@@ -337,7 +340,6 @@ function moreIn(t, rest, catText = '') {
   body.append(wrap);
   wrap.querySelector('.more').onclick = e => {
     R.moreOpen = wrap.classList.toggle('open');
-    if (betterArrow) { const base = (board._pingBase !== undefined ? board._pingBase : board._arrows || []).filter(x => !x.better); if (board._pingBase !== undefined) board._pingBase = R.moreOpen ? [...base, betterArrow] : base; else board.setArrows(R.moreOpen ? [...base, betterArrow] : base); }
     e.currentTarget.setAttribute('aria-expanded', R.moreOpen); e.currentTarget.querySelector('span').textContent = R.moreOpen ? 'Less' : 'More';
   };
 }
@@ -360,6 +362,8 @@ function headIn(t, i, san, code, m, label, verdict, prefix = '') {
 
 // ---- try your own moves: any legal move for the side to move; the bot reacts and offers to play on from there
 const shownPos = () => R.explore ? R.explore.pos : R.positions[R.cur + 1];
+// is this side the viewer? (their own games, or "You" in a game played here)
+function isMine(side) { const h = R.games.headers; return /shrathart|^you$/i.test((side === 'White' ? h.White : h.Black) || ''); }
 function tryFrom(s) {
   if (!R || demoOpen()) return [];
   const p = shownPos(), x = p.at(s); if (!x || (x === x.toUpperCase()) !== p.turn) return [];
@@ -403,7 +407,7 @@ function renderTry() {
   card.innerHTML = `<div class="expl"></div>
     <div class="row tryacts"><button class="btn" id="tryPlay"${over ? ' hidden' : ''}>Play from here</button><button class="btn white" id="tryBack">Back to the game</button></div>`;
   const next = rec && rec.punish && !over ? `\n${ex.pos.turn ? 'White' : 'Black'} will likely answer ${rec.punish.reply.san} (the arrow).` : '';
-  const text = !rec ? `Ooh, ${last.san}. Let me think about that… 🤔` : `${rec.label === 'book' ? 'That\'s book theory.' : rec.explain}${next}${over ? '' : '\nWant to play on from here?'}`;
+  const text = !rec ? `Ooh, ${last.san}. Let me think about that… 🤔` : `${rec.label === 'book' ? 'That\'s book theory.' : personal(rec.explain, rec.side)}${next}${over ? '' : '\nWant to play on from here?'}`;
   const t = thought(card.querySelector('.expl'), { mood: !rec ? 'attentive' : rec.played.mate ? 'happy' : MOOD[rec.label] || 'curious', small: true, text });
   headIn(t, ex.base + ex.moves.length, last.san, last.code, last.m, rec ? (rec.played.mate ? 'best' : rec.label) : 'pending', rec ? (rec.played.mate ? 'Checkmate' : LABEL_TEXT[rec.label]) : 'The bot is looking…', '<span class="tryt">Your try</span>');
   $('#tryBack').onclick = () => go(ex.base);
@@ -412,7 +416,7 @@ function renderTry() {
     const pre = [...R.games.moves.slice(0, ex.base + 1), ...ex.moves.map(x => x.m)], start = R.positions[0], std = start.fen().startsWith('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq');
     import('./play.js').then(mm => mm.continueGame({ fen: std ? null : start.fen(), pre, color: ex.pos.turn ? 'b' : 'w' }));
   };
-  if (rec) explainBtn(t.cap, e => openWhy({ kind: 'move', rec, board, from: e.currentTarget, panel: card, restore: restoreTry }));
+  if (rec) explainBtn(t.cap, e => openWhy({ kind: 'move', rec, board, from: e.currentTarget, panel: card, mine: true, restore: restoreTry }));
 }
 // "Explain why" sits right next to the thinking bot
 function explainBtn(cap, onClick) {

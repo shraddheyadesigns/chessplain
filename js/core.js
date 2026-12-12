@@ -191,12 +191,17 @@ export function evalToWhitePct(ev) {   // "+0.70" / "-M3" -> 0..100 for the eval
 }
 export function setEvalBar(el, ev) { const p = evalToWhitePct(ev); el.querySelector('i').style.height = p + '%'; el.style.setProperty('--ev', p + '%'); el.querySelector('b').textContent = ev ? ev.replace('+', '') : ''; railMeter(p); }
 export function railMeter(p = 50) { const t = $('#railTicks'); if (!t) return; const n = 22, on = Math.round(p / 100 * n); t.innerHTML = Array.from({ length: n }, (_, i) => `<i class="${n - i <= on ? 'on' : ''}${n - i === on ? ' r' : ''}"></i>`).join(''); }
-export function pgnFrom(headers, startFen, moves) {
+// times: seconds each move took (optional), written as {[%emt h:mm:ss]} after the move
+export function pgnFrom(headers, startFen, moves, times = null) {
   const p = new Pos(startFen || undefined); const out = [];
-  for (const m of moves) { const s = p.san(m); out.push(p.turn ? `${p.full}. ${s}` : (out.length ? s : `${p.full}... ${s}`)); p._push(m); }
+  const emt = t => { t = Math.max(0, Math.round(t)); return `{[%emt ${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}]}`; };
+  moves.forEach((m, i) => { const s = p.san(m); out.push((p.turn ? `${p.full}. ${s}` : (out.length ? s : `${p.full}... ${s}`)) + (times && times[i] != null ? ' ' + emt(times[i]) : '')); p._push(m); });
   const h = Object.entries(headers).map(([k, v]) => `[${k} "${String(v).replace(/"/g, "'")}"]`).join('\n');
   return h + '\n\n' + out.join(' ') + ' ' + (headers.Result || '*');
 }
+
+// how long a move took: "7s", "1:05"
+export const fmtSpent = t => t < 59.5 ? `${Math.max(0, Math.round(t))}s` : `${Math.floor(Math.round(t) / 60)}:${String(Math.round(t) % 60).padStart(2, '0')}`;
 
 // ---- a dithered "cosmic" gradient for brilliant moves (ordered 4x4 Bayer dither, pixel-crisp)
 export function redDither(w = 32, h = 32) {

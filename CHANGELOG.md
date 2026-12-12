@@ -2,6 +2,13 @@
 
 Newest first. Dates are when the change was pushed to `main`.
 
+## 2026-12-12: AI on the live site
+
+**Fixed**
+- The live site's AI helper (`/api/ai`) crashed on Vercel, so the page fell back to the engine's plain facts and
+  follow-up questions said they needed Claude. The Vercel adapter is now `api/ai.mjs`, so Vercel loads it as a
+  modern module like the Netlify function it wraps.
+
 ## 2026-12-12: new capture effects, zig-zag lightning, pin tugs
 
 **Added**

@@ -51,7 +51,7 @@ AI features stay off locally (no `/api/ai`); everything else works.
 | `js/sound.js` | synthesized sounds + `sounds/hiss.mp3` |
 | `engine/` | Stockfish WASM + license (don't edit) |
 | `data/` | opening book (`book.json`) and sample games |
-| `api/ai.js` | **Vercel** adapter for the AI function (imports the Netlify one) |
+| `api/ai.mjs` | **Vercel** adapter for the AI function (imports the Netlify one) |
 | `netlify/functions/ai.mjs` | the AI function itself: Gemini bridge at `/api/ai` |
 | `vercel.json`, `netlify.toml` | headers (wasm type, caching) for each host |
 | `*.svg` at root | Shady's original piece / icon artwork |
@@ -61,7 +61,7 @@ AI features stay off locally (no `/api/ai`); everything else works.
 - The page calls `GET /api/ai` → `{ok:true}` switches AI features on. `POST /api/ai {prompt, images?, json?}` → `{text}` or `{json}`.
 - Key lives only in the host's env vars: `GEMINI_API_KEY` (optional `GEMINI_MODEL`, default `gemini-flash-latest`). **Never put a key in the repo.**
 - Limits: prompt ≤ 24,000 chars, ≤ 1 image (~5 MB), ~12 requests/min per visitor.
-- Logic lives once, in `netlify/functions/ai.mjs`. `api/ai.js` only adapts it for Vercel. Change the Netlify file, not both.
+- Logic lives once, in `netlify/functions/ai.mjs`. `api/ai.mjs` only adapts it for Vercel. Change the Netlify file, not both.
 - **The app must work without AI.** Explanations fall back to `facts.js`; scan falls back to setting the board by hand. Don't make any chess feature depend on the AI.
 
 ## Deploy

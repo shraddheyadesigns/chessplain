@@ -85,7 +85,7 @@ sessions (mating patterns and so on) are phase two.
 - [x] Lilac outline on black pieces in the move list.
 - [x] Pawn slash about 25% smaller.
 - [x] Promotion effect: dither sparkles, then an impact frame.
-- [x] Knight horse kick with the gallop and neigh sounds (trimmed).
+- [x] Knight horse kick with a quiet neigh (the gallop sound was dropped).
 - [x] Coach hints during play: a nudge, not the move; the piece hops every ~10 s.
 
 ## 3. Next builds

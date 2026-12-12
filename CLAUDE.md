@@ -49,7 +49,7 @@ AI features stay off locally (no `/api/ai`); everything else works.
 | `js/pixel.js` | pixel canvas for effects, plus the bolt, slash and sparks adapted from Sprite Fusion (MIT) |
 | `js/scan.js` | photo → board (AI vision) + two-step manual fix-up |
 | `js/uci.js` | Stockfish worker wrapper |
-| `js/sound.js` | synthesized sounds + clips in `sounds/` (hiss, gallop, neigh) |
+| `js/sound.js` | synthesized sounds + clips in `sounds/` (hiss, neigh) |
 | `engine/` | Stockfish WASM + license (don't edit) |
 | `data/` | opening book (`book.json`) and sample games |
 | `api/ai.mjs` | **Vercel** adapter for the AI function (imports the Netlify one) |

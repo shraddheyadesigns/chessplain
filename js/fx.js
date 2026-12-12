@@ -635,7 +635,7 @@ export function pawnSlash(bv, el, victim, from, to) {
 }
 
 // ---------------------------------------------------------------- knight capture: the horse kick
-// The knight gallops up beside its target (bouncing, with the gallop clip), skids to a stop, turns its back on it,
+// The knight gallops up beside its target (bouncing), skids to a stop, turns its back on it,
 // rears up and kicks it off the board with its hind legs: an impact frame, a puff of dust and the neigh. Then it
 // turns round and hops into the empty square. The knight always kicks sideways, so it stops level with the target.
 // The knight's art faces right, so its rear is on the left: to kick something on its right it faces left.
@@ -652,7 +652,6 @@ export function knightKick(bv, el, victim, from, to, { sound = false } = {}) {
   el.style.transition = 'none'; at(el, fx, fy); el.style.zIndex = '8';
   const body = pcb(el); body.getAnimations().forEach(a => a.cancel());
   if (victim) bv.setPieceEyes(victim, 'nervous', [-F, 0]);
-  if (sound) play('gallop');
   let hitF = null, kicked = false, skid = false, landed = false, prev = 0;
   const pose = (face, rot = 0, ax = 1, ay = 1, dx = 0) => { body.style.transform = `translate(${dx}%,0) rotate(${rot}deg) scale(${face * ax},${ay})`; };
   const c = clock(T, ms => {

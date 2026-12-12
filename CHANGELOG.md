@@ -2,10 +2,15 @@
 
 Newest first. Dates are when the change was pushed to `main`.
 
+## 2026-12-12: quieter knight kick
+
+**Changed**
+- The knight's kick no longer plays a gallop sound, and the neigh is half as loud.
+
 ## 2026-12-12: better explanations, knight kick, promotion, coach hints
 
 **Added**
-- **Knight captures: the horse kick.** The knight gallops up beside the piece (with a gallop sound), skids, turns
+- **Knight captures: the horse kick.** The knight gallops up beside the piece, skids, turns
   its back, rears and kicks it to the tray with an impact frame and a neigh, then hops onto the square.
 - **Promotion.** The pawn slides up, dither sparkles swirl in around it, an impact frame flashes white, gold and
   lilac, and the new piece pops out with happy eyes.
@@ -33,7 +38,7 @@ Newest first. Dates are when the change was pushed to `main`.
   Both squares light up in the bolt's colours, with no gaps, and the pieces stay on top.
 - Pawn slash about 25% smaller.
 - Black pieces in the move lists have a lilac outline.
-- Gallop and neigh sounds trimmed to 1.4 s and 1 s.
+- Neigh sound trimmed to 1 s.
 - "Open this page inside Claude" messages now say the AI helper isn't reachable right now.
 
 ## 2026-12-12: AI on the live site

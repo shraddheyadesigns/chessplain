@@ -80,7 +80,7 @@ sad, sleepy after ~20 plies. Strong/Max bots play on a clean board with no moods
   steel-blue crescent (with a thinner echo, a
   glint and sparks) sweeps over the top and cuts down through the piece as the pawn closes in; an impact frame
   in steel, the piece flies to the tray and the pawn lands on the square. The pawn stays in front of the effect.
-- **Knight captures: the horse kick.** The knight gallops up beside the piece in two bounces (gallop sound),
+- **Knight captures: the horse kick.** The knight gallops up beside the piece in two bounces (no sound),
   skids to a stop with a puff of dust, turns its back (the knight art faces right, so it flips to face away from
   the target), rears and kicks: hit-stop, an impact frame, sparks, a neigh, and the piece spins to the tray. Then
   it hops onto the square and lands with a squash.

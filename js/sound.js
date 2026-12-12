@@ -1,5 +1,5 @@
 // Sounds: tiny synthesized ones (WebAudio) for moves, captures and check, plus a few short clips in /sounds
-// (the scared hiss, and the knight's gallop and neigh).
+// (the scared hiss, and the knight's neigh).
 let ctx = null, muted = false;
 try { muted = localStorage.getItem('chessplain.muted') === '1'; } catch {}
 export const isMuted = () => muted;
@@ -36,7 +36,7 @@ function tone(c, t, f, dur = .18, gain = .18, type = 'triangle') {
   o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur + .02);
 }
 // short recorded clips, decoded once (null until loaded)
-const CLIPS = ['hiss', 'gallop', 'neigh'], bufs = {}, loading = {};
+const CLIPS = ['hiss', 'neigh'], bufs = {}, loading = {};
 function clip(c, name) {
   if (bufs[name] || loading[name]) return bufs[name] || null; loading[name] = true;
   fetch(new URL(`../sounds/${name}.mp3`, import.meta.url)).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(buf => { bufs[name] = buf; }).catch(() => { loading[name] = false; });
@@ -65,8 +65,7 @@ export function play(kind) {
       n.connect(hp).connect(g).connect(c.destination); n.start(t); n.stop(t + .46);
     }
   }
-  else if (kind === 'gallop') playClip(c, t, 'gallop', { gain: .7 });   // the knight charging in to kick
-  else if (kind === 'neigh') playClip(c, t, 'neigh', { gain: .5, rate: .97 + Math.random() * .08 });   // the kick
+  else if (kind === 'neigh') playClip(c, t, 'neigh', { gain: .25, rate: .97 + Math.random() * .08 });   // the kick
   else if (kind === 'promote') [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(c, t + i * .05, f, .28, .07, 'sine'));
   else if (kind === 'low') { tone(c, t, 1175, .16, .16, 'sine'); tone(c, t, 2350, .1, .035, 'sine'); }   // 30 seconds left: one short beep
   else if (kind === 'tick') tone(c, t, 1568, .07, .05, 'sine');                                            // every 5 s after that: a tiny quiet ping

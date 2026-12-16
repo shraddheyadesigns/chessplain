@@ -5,6 +5,8 @@ Newest first. Dates are when the change was pushed to `main`.
 ## 2026-12-16: the reach ripple (Beginner)
 
 **Added**
+- **Favicon** (`favicon.svg`): the cloud bot from the logo, with a soft blue outline so it shows on light and dark
+  browser tabs.
 - **Reach ripple** in games against the Beginner bot, for your moves and the bot's. Right after a piece lands, a
   ripple of dots (the same soft dots as the possible-move dots) runs out over every square it now attacks: a full dot
   in the middle of each square and smaller ones every quarter square between, so each line is a dotted trail: a pawn's two diagonals, a knight's or king's ring all at once, a bishop's,

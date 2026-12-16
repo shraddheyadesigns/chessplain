@@ -53,6 +53,7 @@ export function newGame({ mode = 'bot', level = 2, time = 300, color = 'w', fen 
     spent: pre.map(() => null), turnAt: performance.now() };   // seconds each move took (null: not timed here)
   G.fx = G.coachOn || G.mode !== 'bot' || G.level.fx;
   board.fearHover = G.mode === 'bot' && G.level.name === 'Beginner';   // hover a scared piece to see what scares it
+  board.reach = board.fearHover;   // ...and see each moved piece's reach ripple out (yours and the bot's)
   if (mode !== 'bot') G.shapes = pickShapes();   // two players: a new pair of shapes every game
   window.__gameStarted = true;
   if (board.flipped !== (G.mode === 'bot' && !G.you)) board.flip();

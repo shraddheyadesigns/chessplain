@@ -88,6 +88,11 @@ sessions (mating patterns and so on) are phase two.
 - [x] Knight horse kick with a quiet neigh (the gallop sound was dropped).
 - [x] Coach hints during play: a nudge, not the move; the piece hops every ~10 s.
 
+### 2.5 Reach ripple (shipped 2026-12-16)
+- [x] Beginner only, for both sides: after a move, the squares the moved piece attacks ripple out in red, a wave
+      along each line. The piece it reaches gets scared as the wave touches it; touching the king sets off the
+      check lightning. Own pieces in the way light up green.
+
 ## 3. Next builds
 
 Waiting on the owner:

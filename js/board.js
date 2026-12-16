@@ -6,7 +6,7 @@ import { badge, mateMap, cosmicSquare } from './core.js';
 const SLEEP_PLIES = 20;
 import { play } from './sound.js';
 import { sqName, parseSq } from './pos.js';
-import { rookTrain, bishopGrapple, queenCarpet, pawnSlash, knightKick, promote, lightning, strain, reduceMotion } from './fx.js';
+import { rookTrain, bishopGrapple, queenCarpet, pawnSlash, knightKick, promote, lightning, reachRipple, strain, reduceMotion } from './fx.js';
 const CAPFX = { b: bishopGrapple, r: rookTrain, q: queenCarpet, p: pawnSlash, n: knightKick };   // captures with their own effect
 
 // the squares strictly between a and b on a rank, file or diagonal ([] if they don't share a line)
@@ -66,7 +66,7 @@ export class BoardView {
   // history: the moves from the game start to pos (optional). With it, long-idle pieces doze off.
   setPosition(pos, last = null, { sound = false, animate = true, history = null } = {}) {
     const fen = pos && pos.fen ? pos.fen() : null;
-    if (fen !== this._fen) { this._fen = fen; this.clearDrawn(false); this.stopFx(); this._fear = new Map(); this._fearKey = '-'; this.showFear(null); }
+    if (fen !== this._fen) { this._fen = fen; this.clearDrawn(false); this.stopFx(); this.clearReach(); this._fear = new Map(); this._fearKey = '-'; this.showFear(null); }
     this.pos = pos;
     this.idle = null;
     if (this._hl) { this._hl.esc = []; this._hl.blk = []; this._hl.kingm = []; this._hl.escc = []; this._hl.kingc = []; }
@@ -128,6 +128,12 @@ export class BoardView {
     let after = 0;
     if (cap) { const f = CAPFX[cap.t](this, cap.el, cap.victim, last.from, last.to, { sound }); this._fx.push(f); after = f.ms; }
     if (promo) { const f = promote(this, promo, next.get(last.to), last.from, last.to, { sound }); this._fx.push(f); after = f.ms; }
+    // Beginner: the reach ripple runs out from the piece once it has landed (or its capture effect has played)
+    let reach = null;
+    if (last && this.reach && this.fxOK() && pos.at(last.to)) {
+      reach = reachRipple(this, pos, last.to, after ? after - 80 : 200); this._fx.push(reach);
+      const now = performance.now(); this._reachAt = new Map([...reach.hits].map(([q, ms]) => [q, now + ms]));
+    }
     // check: lightning from each checking piece to the king, once the move has landed. Checkmate by a rook, a bishop
     // or a queen: instead, its train runs into the king, it fires its arrow at him, or its carpet slams into him
     // (he stays put, with X eyes).
@@ -136,12 +142,16 @@ export class BoardView {
       for (const c of pos.checkers()) {
         const t = pos.pieceType(c), el = this.pieces.get(c);
         if (mate && el && kEl && (t === 'r' || t === 'b' || t === 'q')) this._fx.push(this.later(after ? after + 60 : 260, () => CAPFX[t](this, el, kEl, c, k, { mate: true })));
+        // the moved piece's own check strikes the moment its reach ripple touches the king
+        else if (reach && c === last.to && reach.hits.has(k)) this._fx.push(lightning(this, c, k, Math.max(0, reach.hits.get(k) - 110)));
         else this._fx.push(lightning(this, c, k, after ? after - 120 : 200));
       }
     }
     this._fxMs = after;
     if (sound && last) play(pos.isCheck() ? 'check' : captured ? 'capture' : 'move');
   }
+  // the reach ripple's pending frights: forget them (a new position, or a jump through the game)
+  clearReach() { this._reachAt = null; clearTimeout(this._chkT); for (const el of this.pieces.values()) if (el._reachT) { clearTimeout(el._reachT); el._reachT = 0; } }
   // an effect that starts after ms (stop() before then just cancels it)
   later(ms, start) { let f = null; const t = setTimeout(() => { f = start(); }, ms); return { stop: () => { clearTimeout(t); if (f) f.stop(); }, ms: ms + 1500 }; }
   dirOf(a, b) { const [x1, y1] = this.center(a), [x2, y2] = this.center(b); return [x2 - x1, y2 - y1]; }
@@ -231,7 +241,15 @@ export class BoardView {
   }
   // the eval bar beside the board shows White's share from White's side of the board
   syncBar() { const bar = this.el.parentElement && this.el.parentElement.querySelector(':scope > .evalbar'); if (bar) bar.classList.toggle('flip', this.vf); }
-  highlight(sqs, cls = 'last') { this._hl = { ...(this._hl || {}), [cls]: sqs }; this.redrawMarks(); }
+  highlight(sqs, cls = 'last') {
+    // Beginner: the king's red check square waits for the reach ripple (and its lightning) to get there
+    if (cls === 'chk') {
+      clearTimeout(this._chkT);
+      const due = sqs.length && this._reachAt && this._reachAt.get(sqs[0]), wait = due ? due - performance.now() : 0;
+      if (wait > 0) { const later = sqs; this._chkT = setTimeout(() => this.highlight(later, 'chk'), wait); sqs = []; }
+    }
+    this._hl = { ...(this._hl || {}), [cls]: sqs }; this.redrawMarks();
+  }
   redrawMarks() {
     let h = '';
     if (this._hl && this._hl.cosmic && this._hl.cosmic.length) { const u = cosmicSquare((this.el.clientWidth || 640) / 8); if (u) this.el.style.setProperty('--cosmicsq', u); }
@@ -366,7 +384,12 @@ export class BoardView {
       const e = map[sqName(s)];
       if (!e) { setEyes(el, this.idle && this.idle(s) >= SLEEP_PLIES ? 'sleepy' : 'calm'); continue; }
       const look = t => { if (t == null) return null; const [x1, y1] = this.center(s), [x2, y2] = this.center(parseSq(t)); return [(x2 - x1) / 100, (y2 - y1) / 100]; };
-      setEyes(el, e.state, Array.isArray(e.look_at) ? e.look_at.map(look) : look(e.look_at));
+      const lk = Array.isArray(e.look_at) ? e.look_at.map(look) : look(e.look_at);
+      // Beginner: a piece the reach ripple is heading for only gets scared when the wave reaches it
+      if (el._reachT) { clearTimeout(el._reachT); el._reachT = 0; }
+      const due = this._reachAt && this._reachAt.get(s), wait = due ? due - performance.now() : 0;
+      if (e.state === 'nervous' && wait > 0 && el.dataset.state !== 'nervous') { el._reachT = setTimeout(() => { el._reachT = 0; setEyes(el, 'nervous', lk); }, wait); continue; }
+      setEyes(el, e.state, lk);
     }
   }
   // the enemy bishop, rook or queen holding the piece on s in a pin (null if it isn't pinned)

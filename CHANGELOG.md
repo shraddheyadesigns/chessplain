@@ -5,11 +5,13 @@ Newest first. Dates are when the change was pushed to `main`.
 ## 2026-12-16: the reach ripple (Beginner)
 
 **Added**
-- **Reach ripple** in games against the Beginner bot, for your moves and the bot's. Right after a piece lands, red
-  ripples out over every square it now attacks, one square after another: a pawn's two diagonals, a knight's or
-  king's ring all at once, a bishop's, rook's or queen's lines until each meets a piece. An enemy piece it reaches
-  gets a brighter square and a ring, and only gets scared when the wave touches it. Your own pieces in its way
-  light up green (guarded). When the wave touches the king, that's when the check lightning strikes.
+- **Reach ripple** in games against the Beginner bot, for your moves and the bot's. Right after a piece lands, a
+  ripple of dots (the same soft dots as the possible-move dots) runs out over every square it now attacks: a full dot
+  in the middle of each square and smaller ones every quarter square between, so each line is a dotted trail: a pawn's two diagonals, a knight's or king's ring all at once, a bishop's,
+  rook's or queen's lines until each meets a piece. An enemy piece it reaches gets a faint peachy-red square and only
+  gets scared when the dots get there. Your own pieces in its way get a faint blue square (guarded). When the
+  ripple touches the king, that's when the check lightning strikes, and his red check square waits for it too.
+  (The first version lit whole squares in red; replaced by the dots before it was finished.)
 
 ## 2026-12-12: quieter knight kick
 

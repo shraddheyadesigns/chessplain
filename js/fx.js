@@ -419,56 +419,53 @@ export function lightning(bv, from, king, delay = 0) {
 const outBackT = (t, s = 2.2) => { const u = Math.min(1, t) - 1; return 1 + (s + 1) * u * u * u + s * u * u; };
 
 // ---------------------------------------------------------------- reach (Beginner): what the piece just moved can hit
-// Right after a move, red ripples out from the piece over every square it now attacks, one square after another like a
-// wave: a pawn's two diagonals, a knight's or king's ring all at once, a bishop's, rook's or queen's lines until each
-// meets a piece. An enemy piece it reaches gets a brighter square and a ring (the board holds back its scared eyes until
-// the wave gets there, and a king it reaches is when the check lightning strikes); one of its own pieces in the way
-// lights up green instead: it's guarded. Drawn under the pieces on the art grid, then dithered away.
-// Returns hits: square -> ms from now when the wave reaches it.
-const REACH = ['#fff1ec', '#ff9b86', '#f0553f', '#c8342a', '#86221b'].map(hex);
-const GUARD = ['#effbef', '#9be2a6', '#47b463', '#2a8744', '#175a2a'].map(hex);
+// Right after a move, a ripple of dots (the same soft dark dots as the possible-move dots) runs out from the piece over
+// everything it now attacks: a full-size dot in the middle of each square it reaches and smaller ones every quarter
+// square between, so each line reads as a dotted trail flowing outward (a pawn's two diagonals, a knight's or king's
+// ring all at once, a bishop's, rook's or queen's lines until each meets a piece). An enemy piece it reaches gets a
+// faint peachy-red square (like a soft check square) and only gets scared when the dots get there; a king it reaches
+// is when the check lightning strikes. One of its own pieces in the way gets a faint blue square instead: it's guarded.
+// Plain page elements under the pieces, gone when it ends. Returns hits: square -> ms from now when it gets there.
 export function reachRipple(bv, pos, from, delay = 0) {
-  const STEP = 80, GROW = 90, HOLD = 230, LIFE = 600;   // ms: per square outward, pop in, stay, gone
-  const col = pos.colorAt(from), f0 = from & 7, r0 = from >> 3;
-  let cells = pos.attacks(from).map(q => {
-    const x = pos.at(q), [cx, cy] = bv.xy(q);
-    return { q, d: Math.max(Math.abs((q & 7) - f0), Math.abs((q >> 3) - r0)), kind: !x ? 'empty' : pos.colorAt(q) === col ? 'own' : 'foe', sx: cx * 32, sy: cy * 32 };
+  const STEP = 85, POP = 150, HOLD = 260, OUT = 280, TIN = 150, THOLD = 720, TOUT = 320;   // ms
+  const col = pos.colorAt(from), [fx, fy] = bv.center(from);
+  const cells = pos.attacks(from).map(q => {
+    const x = pos.at(q), [cx, cy] = bv.center(q);
+    return { q, cx, cy, d: Math.max(Math.abs((q & 7) - (from & 7)), Math.abs((q >> 3) - (from >> 3))), kind: !x ? 'empty' : pos.colorAt(q) === col ? 'own' : 'foe' };
   });
-  const d0 = Math.min(...cells.map(c => c.d));
-  cells.forEach(c => { c.t = (c.d - d0) * STEP; c.life = c.kind === 'foe' ? LIFE + 260 : LIFE; });
-  const hits = new Map(cells.map(c => [c.q, delay + c.t + GROW * .6]));
+  const hits = new Map();
   if (!cells.length) return { stop() {}, ms: 0, hits };
-  const END = Math.max(...cells.map(c => c.t + c.life));
-  let pix = null, c = null;
-  const draw = (cell, lt) => {
-    const R = cell.kind === 'own' ? GUARD : REACH, foe = cell.kind === 'foe';
-    const grow = clamp(lt / GROW), fade = lt < HOLD ? 1 : clamp(1 - (lt - HOLD) / (cell.life - HOLD));
-    const hot = clamp(1 - lt / 220);   // the wave's front: bright as it arrives
-    const body = (foe ? .8 : cell.kind === 'own' ? .45 : .5) * fade;
-    const r = grow * 16.5;   // it pops open from the middle of the square
-    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
-      if (Math.max(Math.abs(x - 15.5), Math.abs(y - 15.5)) > r) continue;
-      const X = cell.sx + x, Y = cell.sy + y, e = Math.min(x, y, 31 - x, 31 - y);
-      if (fade < 1 && !(fade > bayer(X, Y))) continue;
-      if (e < 1) { pix.set(X, Y, R[hot > .5 ? 2 : 3]); continue; }
-      if (e < 2) { pix.set(X, Y, R[hot > .3 ? 0 : 1]); continue; }
-      const v = body * (e < 5 ? 1 : .75) + hot * .3;
-      if (v > bayer(X + 1, Y)) pix.set(X, Y, R[hot > .6 ? 1 : (e < 5 ? 2 : (foe ? 2 : 3))]);
-    }
-    if (foe && lt > 40 && lt < 360) {   // a ring bursting out of the piece it hit
-      const u = (lt - 40) / 320;
-      pix.ring(cell.sx + 16, cell.sy + 16, 6 + u * 16, 2.2 * (1 - u) + .8, R[u < .4 ? 0 : 1], 1 - u);
-    }
-  };
+  // dots: quarter steps k along the line from the piece (4 = one square), from the piece's own edge (k = 2) on; each cell
+  // draws its stretch since the previous square, so a line never doubles up
+  const dots = [], tints = [];
+  for (const c of cells) {
+    const n = 4 * c.d;
+    for (let k = Math.max(2, n - 3); k <= n; k++) dots.push({ x: fx + (c.cx - fx) * k / n, y: fy + (c.cy - fy) * k / n, big: k === n, t: (k - 2) / 4 * STEP });
+    const t = (n - 2) / 4 * STEP;
+    hits.set(c.q, delay + t + POP * .5);
+    if (c.kind !== 'empty') tints.push({ ...c, t });
+  }
+  const END = Math.max(...dots.map(d => d.t + POP + HOLD + OUT), ...tints.map(c => c.t + TIN + THOLD + TOUT));
+  let layer = null, gone = 0;
   const start = setTimeout(() => {
-    pix = new Pix(bv.el, bv.pcs, 'fxlow reach');
-    c = clock(END, ms => {
-      pix.clear();
-      for (const cell of cells) { const lt = ms - cell.t; if (lt >= 0 && lt < cell.life) draw(cell, lt); }
-      pix.flush();
-    }, () => pix.remove());
+    layer = document.createElement('div'); layer.className = 'reachfx'; bv.el.insertBefore(layer, bv.pcs);
+    for (const c of tints) {
+      const [x, y] = bv.xy(c.q), e = document.createElement('i'); e.className = 'rtint ' + c.kind;
+      e.style.transform = `translate(${x * 100}%,${y * 100}%)`; layer.appendChild(e);
+      e.animate([{ opacity: 0 }, { opacity: 1, offset: TIN / (TIN + THOLD + TOUT) }, { opacity: 1, offset: (TIN + THOLD) / (TIN + THOLD + TOUT) }, { opacity: 0 }],
+        { duration: TIN + THOLD + TOUT, delay: c.t, fill: 'both', easing: 'ease-out' });
+    }
+    const L = POP + HOLD + OUT;
+    for (const d of dots) {
+      const e = document.createElement('i'); e.className = 'rdot' + (d.big ? ' big' : '');
+      e.style.left = d.x / 8 + '%'; e.style.top = d.y / 8 + '%'; layer.appendChild(e);
+      e.animate([{ transform: 'translate(-50%,-50%) scale(0)', opacity: 1 }, { transform: 'translate(-50%,-50%) scale(1.3)', offset: POP * .6 / L },
+        { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: POP / L }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: (POP + HOLD) / L },
+        { transform: 'translate(-50%,-50%) scale(.6)', opacity: 0 }], { duration: L, delay: d.t, fill: 'both', easing: 'ease-out' });
+    }
+    gone = setTimeout(() => layer && layer.remove(), END + 40);
   }, delay);
-  return { stop: () => { clearTimeout(start); c && c.stop(); pix && pix.remove(); }, ms: delay + END, hits };
+  return { stop: () => { clearTimeout(start); clearTimeout(gone); layer && layer.remove(); }, ms: delay + END, hits };
 }
 
 // ---------------------------------------------------------------- a pinned piece tries to break free

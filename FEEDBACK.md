@@ -89,9 +89,10 @@ sessions (mating patterns and so on) are phase two.
 - [x] Coach hints during play: a nudge, not the move; the piece hops every ~10 s.
 
 ### 2.5 Reach ripple (shipped 2026-12-16)
-- [x] Beginner only, for both sides: after a move, the squares the moved piece attacks ripple out in red, a wave
-      along each line. The piece it reaches gets scared as the wave touches it; touching the king sets off the
-      check lightning. Own pieces in the way light up green.
+- [x] Beginner only, for both sides: after a move, a ripple of dots (like the possible-move dots) runs over the squares
+      the moved piece attacks (a dotted trail: square centres and quarter steps between), a wave along each line. An enemy piece it reaches gets a
+      faint peachy-red square and gets scared as the dots arrive; touching the king sets off the check lightning.
+      Own pieces in the way get a faint blue square.
 
 ## 3. Next builds
 

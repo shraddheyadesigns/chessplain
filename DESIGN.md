@@ -110,14 +110,15 @@ sad, sleepy after ~20 plies. Strong/Max bots play on a clean board with no moods
   pin forms, now and then after, and when you try it.
 - **Coach hint**: the piece the coach's hint is about hops in place (a squash, a jump, a small second hop)
   every ~10 s until you move.
-- **Reach ripple (Beginner bot only, both sides' moves)**: right after a piece lands, red pixel squares pop open
-  one after another along everything it now attacks, about 80 ms a square outward (a pawn's diagonals, a knight's or
-  king's ring at once, sliding pieces' lines up to the first piece in the way). Each square has a dark red edge, a
-  bright rim and a dithered body, holds for a moment, then dithers away. An enemy piece reached gets a stronger square
-  and a ring bursting out of it, and its scared eyes (with the "!" jump) wait until the wave arrives. The moving
-  side's own pieces in the way light up green: guarded. A king reached is when the check lightning strikes. Under the
-  pieces (`.fxlow`). The king's red check square also waits for the wave. Code: `reachRipple` in `fx.js`, switched
-  on by `board.reach`.
+- **Reach ripple (Beginner bot only, both sides' moves)**: right after a piece lands, a dotted trail flows out along
+  everything it now attacks, about 85 ms a square outward: the same soft dark dots as the possible-move dots (a
+  full-size one in the middle of each square it reaches, smaller ones every quarter square between, starting at the
+  edge of its own square). A pawn's diagonals, a knight's or king's ring at once, sliding pieces' lines up to the first
+  piece in the way. Each dot pops a touch big, settles, then shrinks and fades. An enemy piece reached gets a very faint
+  peachy-red square with a soft red edge (a gentle cousin of the check square) and its scared eyes (with the "!" jump)
+  wait until the dots arrive. The moving side's own pieces in the way get a faint blue square: guarded. A king reached
+  is when the check lightning strikes, and his red check square waits for it. Plain elements in a `.reachfx` layer
+  under the pieces. Code: `reachRipple` in `fx.js`, switched on by `board.reach`.
 - **Beginner bot only**: hovering (or touching) a scared piece faintly lights, in amber, the line to the piece
   that scares it.
 - **Homepage**: the hero board's little show includes a train capture, a red-carpet queen capture, a knight

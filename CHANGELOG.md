@@ -9,6 +9,9 @@ Newest first. Dates are when the change was pushed to `main`.
   is experiencing high demand" (503), and the function passed that straight back. Now `/api/ai` tries the main model
   twice, then a lighter fallback model (`gemini-flash-lite-latest`, or a comma list in the `GEMINI_FALLBACK` env var).
   Quotas are per model, so the fallback also helps when the main model's daily quota (429) runs out.
+- Gemini can also just hang when it's swamped (we saw calls take over a minute). Each try now has a time limit
+  (16 s for the first), a hung main model goes straight to the fallback, and the whole request gives up after 45 s
+  instead of leaving the bubble waiting forever. The response says which model answered (`x-ai-model` header).
 - When Gemini is still busy after that, the page says so plainly ("Gemini is swamped right now…") instead of "hit a
   snag".
 - A failed follow-up no longer leaves the bubble stuck on "Hmm… 🤔": it shows the earlier answer, or the engine's

@@ -41,21 +41,27 @@ export default async (req, context) => {
   const tries = [main, main, ...(process.env.GEMINI_FALLBACK || 'gemini-flash-lite-latest').split(',').map(s => s.trim()).filter(m => m && m !== main)];
   const payload = JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: json ? { responseMimeType: 'application/json' } : {} });
   const busy = s => s === 429 || s === 500 || s === 503 || s === 504;
-  let r = null, j = null, first = null;
+  // Gemini can also just hang when it's swamped: give each try a time limit, and the whole thing 45 s.
+  const PER_TRY = [16000, 12000, 15000], end = Date.now() + 45000;
+  let r = null, j = null, first = null, used = '';
   for (let i = 0; i < tries.length; i++) {
     if (i) await new Promise(res => setTimeout(res, i === 1 ? 700 : 300));
+    const left = end - Date.now(); if (left < 3000) break;
+    used = tries[i];
     try {
       r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(tries[i])}:generateContent`, {
         method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: payload,
+        signal: AbortSignal.timeout(Math.min(PER_TRY[Math.min(i, 2)], left)),
       });
       j = await r.json().catch(() => null);
     } catch { r = null; j = null; }
     if (r && r.ok) break;
-    first = first || { status: r ? r.status : 0, msg: (j && j.error && j.error.message) || (r ? 'upstream' : 'upstream unreachable') };
+    first = first || { status: r ? r.status : 0, msg: (j && j.error && j.error.message) || (r ? 'upstream' : 'Gemini took too long to answer.') };
     if (r && !busy(r.status)) break;          // a real error (bad request, bad key): retrying won't help
+    if (!r && i === 0) i++;                   // it hung: don't wait on the same model again, go to the fallback
   }
   if (!r || !r.ok) {
-    const s = first.status;   // report the main model's error, not the fallback's
+    const s = first ? first.status : 0; first = first || { msg: 'Gemini took too long to answer.' };   // report the main model's error, not the fallback's
     return Response.json({ error: first.msg, busy: busy(s) || !s }, { status: s === 429 ? 429 : busy(s) || !s ? 503 : 502 });
   }
 
@@ -63,9 +69,9 @@ export default async (req, context) => {
   if (json) {
     let parsed = null;
     try { parsed = JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch {}
-    return Response.json({ json: parsed });
+    return Response.json({ json: parsed }, { headers: { 'x-ai-model': used } });
   }
-  return Response.json({ text });
+  return Response.json({ text }, { headers: { 'x-ai-model': used } });
 };
 
 export const config = { path: '/api/ai' };

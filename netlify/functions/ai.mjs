@@ -35,17 +35,29 @@ export default async (req, context) => {
     parts.push({ inline_data: { mime_type: m[1], data: m[2] } });
   }
 
-  const model = process.env.GEMINI_MODEL || 'gemini-flash-latest';
-  let r, j;
-  try {
-    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: json ? { responseMimeType: 'application/json' } : {} }),
-    });
-    j = await r.json();
-  } catch { return Response.json({ error: 'upstream unreachable' }, { status: 502 }); }
-  if (!r.ok) return Response.json({ error: (j && j.error && j.error.message) || 'upstream' }, { status: r.status === 429 ? 429 : 502 });
+  // Gemini sometimes answers "high demand" (503) or runs out of a model's quota (429). Try the main model
+  // twice, then a lighter fallback model, before giving up. Quotas are per model, so the fallback often works.
+  const main = process.env.GEMINI_MODEL || 'gemini-flash-latest';
+  const tries = [main, main, ...(process.env.GEMINI_FALLBACK || 'gemini-flash-lite-latest').split(',').map(s => s.trim()).filter(m => m && m !== main)];
+  const payload = JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: json ? { responseMimeType: 'application/json' } : {} });
+  const busy = s => s === 429 || s === 500 || s === 503 || s === 504;
+  let r = null, j = null, first = null;
+  for (let i = 0; i < tries.length; i++) {
+    if (i) await new Promise(res => setTimeout(res, i === 1 ? 700 : 300));
+    try {
+      r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(tries[i])}:generateContent`, {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: payload,
+      });
+      j = await r.json().catch(() => null);
+    } catch { r = null; j = null; }
+    if (r && r.ok) break;
+    first = first || { status: r ? r.status : 0, msg: (j && j.error && j.error.message) || (r ? 'upstream' : 'upstream unreachable') };
+    if (r && !busy(r.status)) break;          // a real error (bad request, bad key): retrying won't help
+  }
+  if (!r || !r.ok) {
+    const s = first.status;   // report the main model's error, not the fallback's
+    return Response.json({ error: first.msg, busy: busy(s) || !s }, { status: s === 429 ? 429 : busy(s) || !s ? 503 : 502 });
+  }
 
   const text = ((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || []).map(p => p.text || '').join('');
   if (json) {

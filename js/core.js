@@ -60,7 +60,7 @@ async function webBridge() {
     try { r = await fetch('/api/ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }); }
     catch (e) { const err = new Error('network'); err.code = e && e.name === 'AbortError' ? 'cancelled' : 'web_error'; throw err; }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { const err = new Error(j.error || 'ai'); err.code = r.status === 429 ? 'rate_limited' : 'web_error'; throw err; }
+    if (!r.ok) { const err = new Error(j.error || 'ai'); err.code = r.status === 429 ? 'rate_limited' : r.status === 503 ? 'busy' : 'web_error'; throw err; }
     return j;
   };
   // phone photos are big: shrink to 1600 px JPEG before sending
@@ -85,6 +85,7 @@ export function sampleErrorText(e) {
   if (c === 'image_rejected') return "That picture couldn't be read. Try a JPEG or PNG under 20 MB.";
   if (c === 'session_expired') return 'Please sign in to Claude again.';
   if (c === 'cancelled') return '';
+  if (c === 'busy') return "Gemini is swamped right now, so here's what the engine found. Try again in a minute.";
   if (c === 'web_error') return 'The AI helper hit a snag. Try again in a moment.';
   return 'Something went wrong talking to Claude. Try again.';
 }

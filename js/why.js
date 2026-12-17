@@ -343,7 +343,7 @@ async function demo(opts) {
     const p = `${convo.prompt}\n\nYour earlier answer:\n${convo.answer}\n\nThe player now asks: "${text}"\nAnswer in the same format and voice: one bold line, then at most 2 short bullets. If the facts can't answer it, say so and suggest pressing "Think harder".`;
     setRich(box, 'Hmm… 🤔'); setEyes(d.botSvg, 'attentive');
     try { ctl = new AbortController(); const { text: t } = await s(p, { modelTier: 'quick', cache: false, signal: ctl.signal, onText: ({ text: t }) => { if (!d.dead) { setRich(box, 'You asked: ' + text + '\n' + t); placeBubble(d); } } }); convo.answer = t; setEyes(d.botSvg, mood); }
-    catch (e) { if (!d.dead) { setRich(box, e && e.text ? e.text : convo.answer); note.hidden = false; note.textContent = sampleErrorText(e); } }
+    catch (e) { if (e && e.code === 'cancelled') return; if (!d.dead) { setRich(box, (e && e.text) || convo.answer || bullets(convo.facts).map(x => '- ' + x).join('\n')); setEyes(d.botSvg, 'confused'); placeBubble(d); note.hidden = false; note.textContent = sampleErrorText(e); } }
   };
   q('.ask .btn').onclick = follow; q('.ask input').addEventListener('keydown', e => { if (e.key === 'Enter') follow(); });
   run();
@@ -491,7 +491,7 @@ async function openDrawer(opts) {
     const s = await sampleReady; if (!s) { toast("Follow-up questions need the AI helper, which isn't reachable right now."); return; }
     const box = $('#ans'); box.textContent = 'Thinking…';
     try { ctl = new AbortController(); const { text } = await s(p, { modelTier: 'quick', cache: false, signal: ctl.signal, onText: ({ text }) => { box.textContent = 'You asked: ' + q + '\n\n' + text; } }); convo.answer = text; }
-    catch (e) { box.textContent = e && e.text ? e.text : convo.answer; $('#ansNote').textContent = sampleErrorText(e); }
+    catch (e) { if (e && e.code === 'cancelled') return; box.textContent = (e && e.text) || convo.answer || bullets(convo.facts).map(b => '- ' + b).join('\n'); $('#ansNote').textContent = sampleErrorText(e); }
   };
   $('#askGo').onclick = follow; $('#askIn').addEventListener('keydown', e => { if (e.key === 'Enter') follow(); });
   sh.querySelector('[data-close]').focus();

@@ -2,6 +2,18 @@
 
 Newest first. Dates are when the change was pushed to `main`.
 
+## 2026-12-17: the AI helper rides out Gemini's busy spells
+
+**Fixed**
+- **"The AI helper hit a snag"** on explanations and follow-up questions. Gemini was sometimes answering "this model
+  is experiencing high demand" (503), and the function passed that straight back. Now `/api/ai` tries the main model
+  twice, then a lighter fallback model (`gemini-flash-lite-latest`, or a comma list in the `GEMINI_FALLBACK` env var).
+  Quotas are per model, so the fallback also helps when the main model's daily quota (429) runs out.
+- When Gemini is still busy after that, the page says so plainly ("Gemini is swamped right now…") instead of "hit a
+  snag".
+- A failed follow-up no longer leaves the bubble stuck on "Hmm… 🤔": it shows the earlier answer, or the engine's
+  facts if there was none.
+
 ## 2026-12-16: the reach ripple (Beginner)
 
 **Added**
